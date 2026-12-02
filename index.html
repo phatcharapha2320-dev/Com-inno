@@ -1,0 +1,2092 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ห้องช่างจิ๋วประกอบคอมพิวเตอร์ (PC Builder Junior)</title>
+    <!-- โหลดฟอนต์ภาษาไทย Prompt และ Kanit จาก Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- โหลด Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* ตั้งค่าฟอนต์หลักและพื้นหลังสไตล์แผ่นรองตัดงานช่างโทนสีชมพูพาสเทล */
+        body {
+            font-family: 'Prompt', 'Kanit', sans-serif;
+            background-color: #fff1f5;
+            background-image: 
+                radial-gradient(#fbcfe8 1.6px, transparent 1.6px),
+                radial-gradient(#f5d0fe 1.6px, #fff1f5 1.6px);
+            background-size: 32px 32px;
+            background-position: 0 0, 16px 16px;
+            color: #3b1d2e;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* ป้องกันการเลื่อนหน้าจอขณะแตะลากชิ้นส่วนบนแท็บเล็ตและมือถือ */
+        .draggable-part {
+            touch-action: none;
+            cursor: grab;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, opacity 0.2s ease;
+        }
+
+        .draggable-part:hover:not(.installed) {
+            transform: translateY(-4px) scale(1.02);
+            box-shadow: 0 10px 20px -5px rgba(244, 114, 182, 0.38);
+        }
+
+        .draggable-part:active:not(.installed) {
+            cursor: grabbing;
+        }
+
+        .draggable-part.installed {
+            cursor: default;
+            opacity: 0.65;
+            background-color: #ecfdf5;
+            border-color: #6ee7b7;
+        }
+
+        /* ชิ้นส่วนลอยตัวขณะกำลังลาก */
+        .floating-drag-item {
+            position: fixed;
+            z-index: 9999;
+            pointer-events: none;
+            transform: translate(-50%, -50%) scale(1.08);
+            filter: drop-shadow(0 16px 24px rgba(15, 23, 42, 0.25));
+            transition: transform 0.08s ease-out;
+        }
+
+        /* แอนิเมชันเด้งกลับเมื่อวางผิดช่อง */
+        .bounce-back-anim {
+            transition: left 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), 
+                        top 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), 
+                        transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+        }
+
+        /* เอฟเฟกต์ช่องวางเป้าหมาย */
+        .drop-zone {
+            transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        /* เมื่อลากชิ้นส่วนเข้าใกล้ระยะแม่เหล็ก (Snap-to-Target) */
+        .drop-zone.magnetic-valid {
+            transform: scale(1.04);
+            border-color: #10b981 !important;
+            background-color: rgba(209, 250, 229, 0.92) !important;
+            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.35), 0 10px 25px rgba(16, 185, 129, 0.25);
+        }
+
+        /* เมื่อลากชิ้นส่วนผิดประเภทมาจ่อใกล้ช่อง */
+        .drop-zone.magnetic-hover-wrong {
+            transform: scale(1.02);
+            border-color: #f59e0b !important;
+            background-color: rgba(254, 243, 199, 0.9) !important;
+            box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.3);
+        }
+
+        /* เมื่อติดตั้งสำเร็จแล้ว */
+        .drop-zone.completed {
+            border-style: solid !important;
+            border-color: #10b981 !important;
+            background-color: #ecfdf5 !important;
+            box-shadow: inset 0 2px 6px rgba(16, 185, 129, 0.15);
+        }
+
+        /* แอนิเมชันเด้งดึ๋งตอนวางสำเร็จ */
+        @keyframes popIn {
+            0% { transform: scale(0.75); opacity: 0.5; }
+            60% { transform: scale(1.08); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop-in {
+            animation: popIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* แอนิเมชันสั่นเบาๆ เมื่อแจ้งเตือน */
+        @keyframes gentleShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .animate-shake {
+            animation: gentleShake 0.35s ease-in-out;
+        }
+
+        /* แอนิเมชันลอยตัวน่ารักๆ */
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .animate-float {
+            animation: floatSlow 3s ease-in-out infinite;
+        }
+
+        /* เอฟเฟกต์แสงหน้าจอตอนเปิดติดโทนชมพูพาสเทลสดใส */
+        @keyframes screenTurnOn {
+            0% { background-color: #1e1018; filter: brightness(0.3); }
+            30% { background-color: #ffffff; filter: brightness(1.5); }
+            100% { background-color: #f472b6; filter: brightness(1); }
+        }
+        .screen-booting {
+            animation: screenTurnOn 0.8s ease-out forwards;
+        }
+
+        /* แถบโหลดตอนบูตเครื่อง */
+        @keyframes bootProgress {
+            0% { width: 0%; }
+            100% { width: 100%; }
+        }
+        .boot-bar-fill {
+            animation: bootProgress 1.6s ease-in-out forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between pb-6">
+
+    <!-- แคนวาสสำหรับพลุฉลองเมื่อประกอบเสร็จ -->
+    <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+    <!-- ส่วนหัวเว็บแอปพลิเคชัน (Header) โทนสีชมพูพาสเทล -->
+    <header class="bg-white/90 backdrop-blur-md border-b-4 border-pink-200 shadow-sm sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2">
+            <!-- โลโก้และชื่อสื่อการสอน -->
+            <div class="flex items-center gap-2.5 sm:gap-3">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-pink-400 via-rose-400 to-fuchsia-400 flex items-center justify-center text-white shadow-md shrink-0">
+                    <!-- ไอคอน SVG คอมพิวเตอร์โทนชมพูพาสเทล -->
+                    <svg class="w-7 h-7" viewBox="0 0 36 36" fill="none">
+                        <rect x="4" y="6" width="28" height="20" rx="4" fill="#FCE7F3" stroke="#DB2777" stroke-width="2.5"/>
+                        <path d="M13 26L11 31H25L23 26" stroke="#DB2777" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M14 14L17 17L23 11" stroke="#EC4899" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-xl md:text-2xl font-bold text-rose-950 leading-tight">
+                        ห้องช่างจิ๋วประกอบคอมพิวเตอร์
+                    </h1>
+                    <p class="text-xs sm:text-sm text-pink-600 font-medium">
+                        สื่อการสอนวิทยาการคำนวณ • ชั้นประถมศึกษาปีที่ 3–6
+                    </p>
+                </div>
+            </div>
+
+            <!-- ปุ่มควบคุมมุมขวาบน: คู่มือ, เริ่มใหม่, เปิด-ปิดเสียง -->
+            <div class="flex items-center gap-1.5 sm:gap-2.5">
+                <button id="btn-mode-switch" type="button" title="สลับโหมดนักเรียน / ผู้ดูแลระบบ"
+                    class="px-2.5 py-2 sm:px-3.5 sm:py-2 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-800 font-semibold text-xs sm:text-sm border-2 border-purple-300 transition active:scale-95 flex items-center gap-1.5 shadow-sm">
+                    <span id="mode-icon" class="text-base">🎓</span>
+                    <span id="mode-label" class="hidden sm:inline">โหมดนักเรียน</span>
+                </button>
+
+                <button id="btn-help" type="button" title="วิธีเล่น"
+                    class="px-2.5 py-2 sm:px-3.5 sm:py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 font-semibold text-xs sm:text-sm border-2 border-amber-300 transition active:scale-95 flex items-center gap-1.5">
+                    <span class="text-base">💡</span>
+                    <span class="hidden md:inline">วิธีเล่น</span>
+                </button>
+
+                <button id="btn-reset-top" type="button" title="เริ่มด่านนี้ใหม่"
+                    class="px-2.5 py-2 sm:px-3.5 sm:py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 font-semibold text-xs sm:text-sm border-2 border-rose-300 transition active:scale-95 flex items-center gap-1.5">
+                    <span class="text-base">🔄</span>
+                    <span class="hidden sm:inline">เริ่มใหม่</span>
+                </button>
+
+                <button id="btn-sound" type="button" title="เปิด/ปิดเสียงเอฟเฟกต์"
+                    class="px-3 py-2 sm:px-4 sm:py-2 rounded-xl bg-pink-100 hover:bg-pink-200 text-pink-800 font-semibold text-xs sm:text-sm border-2 border-pink-300 transition active:scale-95 flex items-center gap-1.5 shadow-sm">
+                    <span id="sound-icon" class="text-base">🔊</span>
+                    <span id="sound-label" class="hidden sm:inline">เปิดเสียง</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- แถบเลือกด่านการเรียนรู้ (Stage Selector Bar) -->
+        <div class="bg-pink-50/90 border-t border-pink-200/80">
+            <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2 flex items-center justify-between gap-2 overflow-x-auto">
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0" id="stage-tabs">
+                    <!-- สร้างปุ่มด่านอัตโนมัติด้วย JS -->
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <!-- แถบเครื่องมือด่วนเฉพาะโหมดผู้ดูแลระบบ -->
+                    <div id="admin-quick-bar" class="hidden items-center gap-1.5 bg-purple-100 px-2.5 py-1 rounded-full border border-purple-300">
+                        <span class="text-[11px] font-bold text-purple-800">👑 ผู้ดูแล:</span>
+                        <button id="btn-admin-unlock-all" type="button" class="text-[11px] font-bold bg-purple-600 hover:bg-purple-700 text-white px-2 py-0.5 rounded-full transition">ปลดล็อกทุกด่าน</button>
+                        <button id="btn-admin-panel" type="button" class="text-[11px] font-bold bg-white hover:bg-purple-50 text-purple-800 px-2 py-0.5 rounded-full border border-purple-300 transition">ตั้งค่า</button>
+                    </div>
+                    <div class="hidden md:flex items-center gap-1.5 text-xs font-bold text-pink-700 bg-white px-3 py-1 rounded-full border border-pink-200 shrink-0">
+                        <span>🏅 ผ่านแล้ว:</span>
+                        <span id="stages-cleared-count">0/4 ด่าน</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- พื้นที่เนื้อหาหลัก -->
+    <main class="max-w-7xl w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-4 flex-1 flex flex-col gap-3 sm:gap-4">
+
+        <!-- กล่องข้อความผู้ช่วยช่างจิ๋ว (Instant Educational Feedback Banner) -->
+        <section id="feedback-box" class="bg-white rounded-2xl p-3 sm:p-4 border-pink-300 shadow-md flex items-center gap-3 sm:gap-4 transition-all duration-300" style="border-width: 3px;">
+            <!-- มาสคอตน้องบอทช่างจิ๋วสีชมพูพาสเทล SVG -->
+            <div id="mascot-avatar" class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-pink-100 border-2 border-pink-300 flex items-center justify-center shrink-0">
+                <svg class="w-10 h-10" viewBox="0 0 48 48" fill="none">
+                    <!-- เสาอากาศหัวใจ -->
+                    <line x1="24" y1="5" x2="24" y2="11" stroke="#DB2777" stroke-width="3" stroke-linecap="round"/>
+                    <circle cx="24" cy="4.5" r="3.2" fill="#F43F5E"/>
+                    <!-- หัวหุ่นยนต์สีชมพูพาสเทล -->
+                    <rect x="8" y="11" width="32" height="26" rx="8" fill="#F472B6" stroke="#DB2777" stroke-width="2.5"/>
+                    <!-- หน้าจอใบหน้า -->
+                    <rect x="13" y="16" width="22" height="15" rx="4" fill="#2A121F"/>
+                    <!-- ดวงตา -->
+                    <circle id="bot-eye-l" cx="19" cy="22" r="2.5" fill="#FBCFE8"/>
+                    <circle id="bot-eye-r" cx="29" cy="22" r="2.5" fill="#FBCFE8"/>
+                    <!-- แก้มชมพู -->
+                    <circle cx="16.5" cy="25.5" r="1.5" fill="#FB7185"/>
+                    <circle cx="31.5" cy="25.5" r="1.5" fill="#FB7185"/>
+                    <!-- รอยยิ้ม -->
+                    <path id="bot-mouth" d="M20 26.5Q24 29.5 28 26.5" stroke="#F9A8D4" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+                    <!-- หูฟังช่าง -->
+                    <rect x="4" y="19" width="4" height="10" rx="2" fill="#FBBF24"/>
+                    <rect x="40" y="19" width="4" height="10" rx="2" fill="#FBBF24"/>
+                </svg>
+            </div>
+            <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2 mb-0.5 flex-wrap">
+                    <span id="stage-pill-label" class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500 text-white">
+                        ด่านที่ 1
+                    </span>
+                    <span id="feedback-badge" class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-pink-100 text-pink-700">
+                        ภารกิจช่างจิ๋ว
+                    </span>
+                </div>
+                <p id="feedback-text" class="text-sm sm:text-base md:text-lg font-medium text-slate-700 leading-snug">
+                    สวัสดีช่างจิ๋ว! ยินดีต้อนรับสู่ <strong>ด่านที่ 1</strong> ลองลากชิ้นส่วนไปติดตั้งให้ถูกต้องนะ!
+                </p>
+            </div>
+        </section>
+
+        <!-- พื้นที่ 3 ส่วนหลัก (Responsive Grid) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch flex-1">
+
+            <!-- ========================================================= -->
+            <!-- ส่วนที่ 1: กล่องอะไหล่ช่างจิ๋ว (ชิ้นส่วนตามแต่ละด่าน) -->
+            <!-- ========================================================= -->
+            <section class="lg:col-span-3 bg-white/95 rounded-3xl p-3.5 sm:p-4 border-2 border-pink-200 shadow-md flex flex-col">
+                <div class="flex items-center justify-between mb-2.5 pb-2 border-b-2 border-pink-100">
+                    <div class="flex items-center gap-2">
+                        <span class="w-7 h-7 rounded-lg bg-pink-500 text-white font-bold flex items-center justify-center text-sm">1</span>
+                        <h2 class="font-bold text-base sm:text-lg text-pink-950">กล่องอะไหล่ช่างจิ๋ว</h2>
+                    </div>
+                    <span class="text-xs font-semibold text-pink-600 bg-pink-50 px-2 py-1 rounded-lg border border-pink-200">ลากไปวาง</span>
+                </div>
+
+                <!-- รายการอะไหล่ (แสดงผลตามด่านปัจจุบัน) -->
+                <div id="toolbox-grid" class="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-2 gap-2.5 flex-1 content-start">
+                    
+                    <!-- 1. CPU -->
+                    <div class="draggable-part bg-gradient-to-b from-amber-50 to-amber-100/70 border-2 border-amber-300 rounded-2xl p-2 flex flex-col items-center justify-center text-center shadow-sm relative"
+                         data-part="cpu">
+                        <div class="part-svg-wrapper w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center mb-1">
+                            <!-- กราฟิก SVG: CPU ชิปสี่เหลี่ยมสีทอง/ฟ้า -->
+                            <svg viewBox="0 0 80 80" class="w-full h-full">
+                                <!-- ขาทองแดงรอบชิป -->
+                                <g fill="#F59E0B">
+                                    <rect x="22" y="8" width="4" height="7" rx="1"/><rect x="30" y="8" width="4" height="7" rx="1"/><rect x="38" y="8" width="4" height="7" rx="1"/><rect x="46" y="8" width="4" height="7" rx="1"/><rect x="54" y="8" width="4" height="7" rx="1"/>
+                                    <rect x="22" y="65" width="4" height="7" rx="1"/><rect x="30" y="65" width="4" height="7" rx="1"/><rect x="38" y="65" width="4" height="7" rx="1"/><rect x="46" y="65" width="4" height="7" rx="1"/><rect x="54" y="65" width="4" height="7" rx="1"/>
+                                    <rect x="8" y="22" width="7" height="4" rx="1"/><rect x="8" y="30" width="7" height="4" rx="1"/><rect x="8" y="38" width="7" height="4" rx="1"/><rect x="8" y="46" width="7" height="4" rx="1"/><rect x="8" y="54" width="7" height="4" rx="1"/>
+                                    <rect x="65" y="22" width="7" height="4" rx="1"/><rect x="65" y="30" width="7" height="4" rx="1"/><rect x="65" y="38" width="7" height="4" rx="1"/><rect x="65" y="46" width="7" height="4" rx="1"/><rect x="65" y="54" width="7" height="4" rx="1"/>
+                                </g>
+                                <!-- แผ่นฐานสีฟ้า -->
+                                <rect x="15" y="15" width="50" height="50" rx="8" fill="#0284C7" stroke="#0369A1" stroke-width="2.5"/>
+                                <!-- กระดองชิปสีทอง -->
+                                <rect x="22" y="22" width="36" height="36" rx="5" fill="#FBBF24" stroke="#D97706" stroke-width="2"/>
+                                <!-- ลวดลายวงจรตรงกลาง -->
+                                <rect x="29" y="29" width="22" height="22" rx="3" fill="#FEF3C7"/>
+                                <text x="40" y="44" text-anchor="middle" font-size="11" font-weight="bold" fill="#B45309" font-family="Prompt">CPU</text>
+                                <!-- มุมสามเหลี่ยมบอกทิศทาง -->
+                                <polygon points="18,62 23,62 18,57" fill="#FDE047"/>
+                            </svg>
+                        </div>
+                        <span class="font-bold text-xs sm:text-sm text-slate-800 leading-tight">ซีพียู (CPU)</span>
+                        <span class="text-[10px] sm:text-xs text-amber-700 font-medium">สมองของเครื่อง</span>
+                        <span class="installed-badge hidden absolute top-1.5 right-1.5 bg-emerald-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">✓</span>
+                    </div>
+
+                    <!-- 2. RAM -->
+                    <div class="draggable-part bg-gradient-to-b from-emerald-50 to-emerald-100/70 border-2 border-emerald-300 rounded-2xl p-2 flex flex-col items-center justify-center text-center shadow-sm relative"
+                         data-part="ram">
+                        <div class="part-svg-wrapper w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center mb-1">
+                            <!-- กราฟิก SVG: RAM แผงวงจรทรงยาวสีเขียว -->
+                            <svg viewBox="0 0 80 80" class="w-full h-full">
+                                <g transform="rotate(-35 40 40)">
+                                    <!-- แผง PCB สีเขียว -->
+                                    <rect x="8" y="26" width="64" height="24" rx="3" fill="#10B981" stroke="#047857" stroke-width="2.5"/>
+                                    <!-- ชิปหน่วยความจำสีดำ 4 ตัว -->
+                                    <rect x="13" y="31" width="11" height="12" rx="1.5" fill="#1E293B"/>
+                                    <rect x="27" y="31" width="11" height="12" rx="1.5" fill="#1E293B"/>
+                                    <rect x="42" y="31" width="11" height="12" rx="1.5" fill="#1E293B"/>
+                                    <rect x="56" y="31" width="11" height="12" rx="1.5" fill="#1E293B"/>
+                                    <!-- แถบขาทองแดงด้านล่าง + รอยบาก -->
+                                    <rect x="11" y="47" width="26" height="4" rx="1" fill="#FBBF24"/>
+                                    <rect x="41" y="47" width="28" height="4" rx="1" fill="#FBBF24"/>
+                                    <!-- รอยบากตรงกลาง -->
+                                    <circle cx="39" cy="50" r="2.2" fill="#ECFDF5"/>
+                                </g>
+                            </svg>
+                        </div>
+                        <span class="font-bold text-xs sm:text-sm text-slate-800 leading-tight">แรม (RAM)</span>
+                        <span class="text-[10px] sm:text-xs text-emerald-700 font-medium">ความจำชั่วคราว</span>
+                        <span class="installed-badge hidden absolute top-1.5 right-1.5 bg-emerald-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">✓</span>
+                    </div>
+
+                    <!-- 3. Hard Disk (HDD/SSD) -->
+                    <div class="draggable-part bg-gradient-to-b from-slate-100 to-slate-200/80 border-2 border-slate-300 rounded-2xl p-2 flex flex-col items-center justify-center text-center shadow-sm relative"
+                         data-part="hdd">
+                        <div class="part-svg-wrapper w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center mb-1">
+                            <!-- กราฟิก SVG: Hard Disk กล่องเก็บข้อมูลสีเงิน -->
+                            <svg viewBox="0 0 80 80" class="w-full h-full">
+                                <!-- ตัวกล่องโลหะสีเงิน -->
+                                <rect x="16" y="10" width="48" height="60" rx="6" fill="#CBD5E1" stroke="#475569" stroke-width="2.5"/>
+                                <rect x="20" y="14" width="40" height="52" rx="4" fill="#F1F5F9"/>
+                                <!-- จานแม่เหล็กด้านใน -->
+                                <circle cx="40" cy="34" r="14" fill="#94A3B8" stroke="#64748B" stroke-width="2"/>
+                                <circle cx="40" cy="34" r="5" fill="#E2E8F0" stroke="#475569" stroke-width="1.5"/>
+                                <!-- หัวอ่านข้อมูล -->
+                                <path d="M52 54L43 39" stroke="#334155" stroke-width="3.5" stroke-linecap="round"/>
+                                <circle cx="52" cy="54" r="3.5" fill="#3B82F6"/>
+                                <!-- น็อตมุม -->
+                                <circle cx="23" cy="17" r="1.5" fill="#64748B"/><circle cx="57" cy="17" r="1.5" fill="#64748B"/>
+                                <circle cx="23" cy="63" r="1.5" fill="#64748B"/><circle cx="57" cy="63" r="1.5" fill="#64748B"/>
+                            </svg>
+                        </div>
+                        <span class="font-bold text-xs sm:text-sm text-slate-800 leading-tight">ฮาร์ดดิสก์</span>
+                        <span class="text-[10px] sm:text-xs text-slate-600 font-medium">เก็บข้อมูลถาวร</span>
+                        <span class="installed-badge hidden absolute top-1.5 right-1.5 bg-emerald-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">✓</span>
+                    </div>
+
+                    <!-- 4. สายจอภาพ (Monitor Cable) -->
+                    <div class="draggable-part bg-gradient-to-b from-blue-50 to-blue-100/80 border-2 border-blue-300 rounded-2xl p-2 flex flex-col items-center justify-center text-center shadow-sm relative"
+                         data-part="monitor_cable">
+                        <div class="part-svg-wrapper w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center mb-1">
+                            <!-- กราฟิก SVG: หัวปลั๊กสายจอสีน้ำเงิน -->
+                            <svg viewBox="0 0 80 80" class="w-full h-full">
+                                <!-- สายไฟโค้ง -->
+                                <path d="M40 54C40 66 22 64 18 72" stroke="#1E293B" stroke-width="5" stroke-linecap="round" fill="none"/>
+                                <!-- ปลอกคอสาย -->
+                                <rect x="33" y="44" width="14" height="10" rx="2" fill="#1D4ED8"/>
+                                <!-- ตัวหัวปลั๊กสีน้ำเงิน -->
+                                <rect x="20" y="20" width="40" height="25" rx="4" fill="#2563EB" stroke="#1E40AF" stroke-width="2.5"/>
+                                <!-- สกรูหมุนซ้ายขวา -->
+                                <rect x="14" y="25" width="6" height="14" rx="2" fill="#94A3B8" stroke="#475569" stroke-width="1.5"/>
+                                <rect x="60" y="25" width="6" height="14" rx="2" fill="#94A3B8" stroke="#475569" stroke-width="1.5"/>
+                                <!-- หัวต่อโลหะด้านบน -->
+                                <rect x="26" y="12" width="28" height="8" rx="2" fill="#E2E8F0" stroke="#64748B" stroke-width="2"/>
+                                <!-- ไอคอนจอเล็กบนปลั๊ก -->
+                                <rect x="33" y="27" width="14" height="10" rx="1.5" fill="#93C5FD"/>
+                            </svg>
+                        </div>
+                        <span class="font-bold text-xs sm:text-sm text-slate-800 leading-tight">สายจอภาพ</span>
+                        <span class="text-[10px] sm:text-xs text-blue-700 font-medium">ส่งสัญญาณภาพ</span>
+                        <span class="installed-badge hidden absolute top-1.5 right-1.5 bg-emerald-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">✓</span>
+                    </div>
+
+                    <!-- 5. เมาส์ (Mouse) -->
+                    <div class="draggable-part bg-gradient-to-b from-purple-50 to-purple-100/80 border-2 border-purple-300 rounded-2xl p-2 flex flex-col items-center justify-center text-center shadow-sm relative"
+                         data-part="mouse">
+                        <div class="part-svg-wrapper w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center mb-1">
+                            <!-- กราฟิก SVG: เมาส์คอมพิวเตอร์พร้อมหัวสาย USB -->
+                            <svg viewBox="0 0 80 80" class="w-full h-full">
+                                <!-- สายเมาส์โค้งไปหาหัว USB -->
+                                <path d="M32 32C32 16 54 16 56 26" stroke="#64748B" stroke-width="3" fill="none" stroke-linecap="round"/>
+                                <!-- หัวปลั๊ก USB -->
+                                <rect x="51" y="26" width="10" height="12" rx="2" fill="#9333EA"/>
+                                <rect x="53" y="38" width="6" height="6" rx="1" fill="#CBD5E1" stroke="#475569" stroke-width="1.5"/>
+                                <!-- ตัวเมาส์ -->
+                                <rect x="18" y="30" width="28" height="40" rx="14" fill="#F8FAFC" stroke="#7E22CE" stroke-width="2.5"/>
+                                <!-- เส้นแบ่งปุ่มซ้าย-ขวา -->
+                                <line x1="19" y1="45" x2="45" y2="45" stroke="#A855F7" stroke-width="2"/>
+                                <line x1="32" y1="30" x2="32" y2="45" stroke="#A855F7" stroke-width="2"/>
+                                <!-- ลูกกลิ้ง Scroll Wheel -->
+                                <rect x="30" y="34" width="4" height="8" rx="2" fill="#9333EA"/>
+                            </svg>
+                        </div>
+                        <span class="font-bold text-xs sm:text-sm text-slate-800 leading-tight">เมาส์ (Mouse)</span>
+                        <span class="text-[10px] sm:text-xs text-purple-700 font-medium">คลิกชี้ตำแหน่ง</span>
+                        <span class="installed-badge hidden absolute top-1.5 right-1.5 bg-emerald-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">✓</span>
+                    </div>
+
+                    <!-- 6. คีย์บอร์ด (Keyboard) -->
+                    <div class="draggable-part bg-gradient-to-b from-pink-50 to-pink-100/80 border-2 border-pink-300 rounded-2xl p-2 flex flex-col items-center justify-center text-center shadow-sm relative"
+                         data-part="keyboard">
+                        <div class="part-svg-wrapper w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center mb-1">
+                            <!-- กราฟิก SVG: แป้นพิมพ์พร้อมหัวสาย USB -->
+                            <svg viewBox="0 0 80 80" class="w-full h-full">
+                                <!-- สายคีย์บอร์ดและหัว USB -->
+                                <path d="M40 34C40 20 56 18 58 14" stroke="#64748B" stroke-width="3" fill="none" stroke-linecap="round"/>
+                                <rect x="53" y="10" width="10" height="9" rx="2" fill="#DB2777"/>
+                                <rect x="55" y="5" width="6" height="5" rx="1" fill="#CBD5E1" stroke="#475569" stroke-width="1.2"/>
+                                <!-- ตัวแป้นพิมพ์ -->
+                                <rect x="8" y="34" width="64" height="34" rx="6" fill="#FCE7F3" stroke="#DB2777" stroke-width="2.5"/>
+                                <!-- ปุ่มกดแถวบน -->
+                                <g fill="#F472B6">
+                                    <rect x="13" y="40" width="7" height="6" rx="1.5"/>
+                                    <rect x="23" y="40" width="7" height="6" rx="1.5"/>
+                                    <rect x="33" y="40" width="7" height="6" rx="1.5"/>
+                                    <rect x="43" y="40" width="7" height="6" rx="1.5"/>
+                                    <rect x="53" y="40" width="14" height="6" rx="1.5"/>
+                                    <!-- แถวกลาง -->
+                                    <rect x="13" y="49" width="9" height="6" rx="1.5"/>
+                                    <rect x="25" y="49" width="7" height="6" rx="1.5"/>
+                                    <rect x="35" y="49" width="7" height="6" rx="1.5"/>
+                                    <rect x="45" y="49" width="7" height="6" rx="1.5"/>
+                                    <rect x="55" y="49" width="12" height="6" rx="1.5"/>
+                                    <!-- แถวล่าง (Spacebar) -->
+                                    <rect x="13" y="58" width="9" height="5" rx="1.5"/>
+                                    <rect x="25" y="58" width="30" height="5" rx="1.5"/>
+                                    <rect x="58" y="58" width="9" height="5" rx="1.5"/>
+                                </g>
+                            </svg>
+                        </div>
+                        <span class="font-bold text-xs sm:text-sm text-slate-800 leading-tight">คีย์บอร์ด</span>
+                        <span class="text-[10px] sm:text-xs text-pink-700 font-medium">พิมพ์ตัวอักษร</span>
+                        <span class="installed-badge hidden absolute top-1.5 right-1.5 bg-emerald-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">✓</span>
+                    </div>
+
+                    <!-- 7. ลำโพง (Speaker) - ปลดล็อกในด่านที่ 4 -->
+                    <div class="draggable-part bg-gradient-to-b from-rose-50 to-pink-100/80 border-2 border-rose-300 rounded-2xl p-2 flex flex-col items-center justify-center text-center shadow-sm relative"
+                         data-part="speaker">
+                        <div class="part-svg-wrapper w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center mb-1">
+                            <!-- กราฟิก SVG: ลำโพงพร้อมหัวแจ็คเสียงสีเขียวอ่อน -->
+                            <svg viewBox="0 0 80 80" class="w-full h-full">
+                                <!-- สายลำโพงโค้งไปหาหัวแจ็คเสียง -->
+                                <path d="M46 56C60 56 62 34 62 24" stroke="#64748B" stroke-width="3" fill="none" stroke-linecap="round"/>
+                                <!-- หัวแจ็คเสียงสีเขียวอ่อน (Audio Jack) -->
+                                <rect x="57" y="15" width="10" height="10" rx="2" fill="#10B981"/>
+                                <rect x="60.5" y="7" width="3" height="8" rx="1" fill="#CBD5E1" stroke="#475569" stroke-width="1"/>
+                                <!-- ตู้ลำโพง -->
+                                <rect x="14" y="14" width="34" height="54" rx="7" fill="#FDA4AF" stroke="#E11D48" stroke-width="2.5"/>
+                                <!-- ดอกลำโพงบน (Tweeter) -->
+                                <circle cx="31" cy="27" r="6" fill="#334155" stroke="#FFE4E6" stroke-width="1.5"/>
+                                <circle cx="31" cy="27" r="2" fill="#F43F5E"/>
+                                <!-- ดอกลำโพงล่าง (Woofer) -->
+                                <circle cx="31" cy="49" r="11" fill="#1E293B" stroke="#FFE4E6" stroke-width="2"/>
+                                <circle cx="31" cy="49" r="4.5" fill="#FB7185"/>
+                            </svg>
+                        </div>
+                        <span class="font-bold text-xs sm:text-sm text-slate-800 leading-tight">ลำโพง (Speaker)</span>
+                        <span class="text-[10px] sm:text-xs text-rose-700 font-medium">แสดงเสียงเพลง</span>
+                        <span class="installed-badge hidden absolute top-1.5 right-1.5 bg-emerald-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">✓</span>
+                    </div>
+
+                </div>
+            </section>
+
+            <!-- ========================================================= -->
+            <!-- ส่วนที่ 2: พื้นที่ประกอบเครื่อง (แบ่งเป็น 2 โซนชัดเจน) -->
+            <!-- ========================================================= -->
+            <section class="lg:col-span-5 bg-white/95 rounded-3xl p-3.5 sm:p-4 border-2 border-rose-200 shadow-md flex flex-col">
+                <div class="flex items-center justify-between mb-2.5 pb-2 border-b-2 border-rose-100">
+                    <div class="flex items-center gap-2">
+                        <span class="w-7 h-7 rounded-lg bg-rose-500 text-white font-bold flex items-center justify-center text-sm">2</span>
+                        <h2 class="font-bold text-base sm:text-lg text-rose-950">พื้นที่ประกอบเครื่อง</h2>
+                    </div>
+                    <!-- ไฟสถานะ Power บนตัวเคส -->
+                    <div class="flex items-center gap-1.5 bg-pink-50 px-2.5 py-1 rounded-full border border-pink-200">
+                        <span id="case-power-led" class="w-3 h-3 rounded-full bg-slate-400 transition-all duration-500"></span>
+                        <span id="case-power-text" class="text-xs font-bold text-slate-500">ไฟเคส: ปิด</span>
+                    </div>
+                </div>
+
+                <!-- แบ่งเป็น 2 โซน: ภายในตัวเคส (เมนบอร์ด) และ พอร์ตด้านหลังเคส -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 flex-1">
+
+                    <!-- โซนที่ 1: ภายในตัวเคส (เมนบอร์ด) -->
+                    <div id="zone1-container" class="sm:col-span-7 bg-gradient-to-b from-emerald-800 to-teal-900 rounded-2xl p-3 border-4 border-rose-300 shadow-inner flex flex-col justify-between relative overflow-hidden transition-opacity duration-300">
+                        <!-- ลวดลายลายวงจรเมนบอร์ดพื้นหลัง -->
+                        <svg class="absolute inset-0 w-full h-full opacity-15 pointer-events-none" viewBox="0 0 200 260" fill="none">
+                            <path d="M10 30H60L80 50H180" stroke="#34D399" stroke-width="2"/>
+                            <path d="M20 120H90L110 140H190" stroke="#34D399" stroke-width="2"/>
+                            <path d="M15 210H75L95 190H185" stroke="#34D399" stroke-width="2"/>
+                            <circle cx="60" cy="30" r="3" fill="#FBBF24"/>
+                        <div class="relative z-10 flex items-center justify-between gap-1 mb-2 flex-wrap">
+                            <span class="bg-emerald-950/80 text-emerald-200 text-xs font-bold px-2.5 py-1 rounded-lg border border-emerald-500/40">
+                                โซน 1: ภายในเคส (เมนบอร์ด)
+                            </span>
+                            <span id="zone1-stage-badge" class="hidden bg-pink-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                                พักไว้ก่อนในด่านนี้
+                            </span>
+                        </div>
+
+                        <!-- แถวบน: ช่อง CPU (ซ้าย/กลาง) และ ช่อง RAM (ร่องยาวด้านข้าง) -->
+                        <div class="relative z-10 grid grid-cols-12 gap-2.5 items-stretch my-1">
+                            
+                            <!-- ช่องวาง CPU (สี่เหลี่ยมจัตุรัส) -->
+                            <div id="target-cpu" data-target="cpu" data-zone="internal"
+                                 class="drop-zone col-span-7 aspect-square bg-emerald-950/60 border-2 border-dashed border-amber-300/80 rounded-xl p-2 flex flex-col items-center justify-center text-center relative">
+                                <div class="target-placeholder flex flex-col items-center justify-center">
+                                    <!-- กราฟิกซ็อกเก็ต CPU -->
+                                    <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-lg border-2 border-amber-400/60 bg-amber-950/40 grid grid-cols-4 gap-1 p-1.5 mb-1">
+                                        <span class="bg-amber-400/50 rounded-full"></span><span class="bg-amber-400/50 rounded-full"></span><span class="bg-amber-400/50 rounded-full"></span><span class="bg-amber-400/50 rounded-full"></span>
+                                        <span class="bg-amber-400/50 rounded-full"></span><span class="bg-amber-400/20 rounded-full"></span><span class="bg-amber-400/20 rounded-full"></span><span class="bg-amber-400/50 rounded-full"></span>
+                                        <span class="bg-amber-400/50 rounded-full"></span><span class="bg-amber-400/20 rounded-full"></span><span class="bg-amber-400/20 rounded-full"></span><span class="bg-amber-400/50 rounded-full"></span>
+                                        <span class="bg-amber-400/50 rounded-full"></span><span class="bg-amber-400/50 rounded-full"></span><span class="bg-amber-400/50 rounded-full"></span><span class="bg-amber-400/50 rounded-full"></span>
+                                    </div>
+                                    <span class="text-xs font-bold text-amber-200 leading-tight">ช่องใส่ CPU</span>
+                                </div>
+                                <div class="target-installed hidden w-full h-full flex flex-col items-center justify-center"></div>
+                            </div>
+
+                            <!-- ช่องเสียบ RAM (ร่องยาวๆ ด้านข้าง) -->
+                            <div id="target-ram" data-target="ram" data-zone="internal"
+                                 class="drop-zone col-span-5 bg-emerald-950/60 border-2 border-dashed border-emerald-300/80 rounded-xl p-1.5 flex flex-col items-center justify-center text-center relative">
+                                <div class="target-placeholder flex flex-col items-center justify-center h-full">
+                                    <!-- ตัวล็อกหัว -->
+                                    <div class="w-5 h-2 bg-slate-300 rounded-t-sm"></div>
+                                    <!-- ร่องยาวเสียบ RAM -->
+                                    <div class="w-4 flex-1 min-h-[64px] bg-slate-900 border-2 border-emerald-400/70 rounded-sm flex flex-col items-center justify-center my-0.5">
+                                        <div class="w-0.5 h-full bg-amber-400/60"></div>
+                                    </div>
+                                    <!-- ตัวล็อกท้าย -->
+                                    <div class="w-5 h-2 bg-slate-300 rounded-b-sm mb-1"></div>
+                                    <span class="text-xs font-bold text-emerald-200 leading-tight">ช่องเสียบ RAM</span>
+                                </div>
+                                <div class="target-installed hidden w-full h-full flex flex-col items-center justify-center"></div>
+                            </div>
+
+                        </div>
+
+                        <!-- แถวล่าง: ช่องวาง Hard Disk -->
+                        <div id="target-hdd" data-target="hdd" data-zone="internal"
+                             class="drop-zone relative z-10 mt-2 bg-slate-800/75 border-2 border-dashed border-slate-300/80 rounded-xl p-2.5 flex flex-col items-center justify-center text-center min-h-[76px]">
+                            <div class="target-placeholder flex items-center gap-2.5">
+                                <svg class="w-9 h-9 text-slate-300 shrink-0" viewBox="0 0 36 36" fill="none">
+                                    <rect x="4" y="7" width="28" height="22" rx="4" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/>
+                                    <circle cx="15" cy="18" r="5" stroke="currentColor" stroke-width="1.8"/>
+                                    <path d="M24 14V22" stroke="#FBBF24" stroke-width="2.5" stroke-linecap="round"/>
+                                </svg>
+                                <div class="text-left">
+                                    <div class="text-xs sm:text-sm font-bold text-slate-100">ช่องวาง Hard Disk</div>
+                                    <div class="text-[11px] text-slate-300">ถาดเก็บข้อมูล</div>
+                                </div>
+                            </div>
+                            <div class="target-installed hidden w-full flex items-center justify-center gap-2"></div>
+                        </div>
+
+                    </div>
+
+                    <!-- โซนที่ 2: พอร์ตด้านหลังเคส (Back Panel) -->
+                    <div id="zone2-container" class="sm:col-span-5 bg-gradient-to-b from-pink-100 to-rose-200/90 rounded-2xl p-3 border-4 border-pink-300 shadow-inner flex flex-col justify-between transition-opacity duration-300">
+                        <div class="mb-2 flex items-center justify-between gap-1 flex-wrap">
+                            <span class="inline-block bg-rose-700 text-white text-xs font-bold px-2.5 py-1 rounded-lg">
+                                โซน 2: พอร์ตหลังเคส
+                            </span>
+                            <span id="zone2-stage-badge" class="hidden bg-pink-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                                พักไว้ก่อนในด่านนี้
+                            </span>
+                        </div>
+
+                        <div class="flex flex-col gap-2 flex-1 justify-center">
+                            
+                            <!-- 1. ช่องเสียบสายจอภาพ -->
+                            <div id="target-monitor_cable" data-target="monitor_cable" data-zone="external"
+                                 class="drop-zone bg-white/85 border-2 border-dashed border-blue-400 rounded-xl p-2 flex flex-col items-center justify-center text-center min-h-[72px]">
+                                <div class="target-placeholder flex flex-col items-center">
+                                    <!-- กราฟิกพอร์ต VGA สีน้ำเงิน -->
+                                    <div class="flex items-center gap-1.5 mb-1">
+                                        <span class="w-2.5 h-2.5 rounded-full bg-slate-400 border border-slate-600"></span>
+                                        <div class="w-12 h-6 bg-blue-600 rounded-md border-2 border-blue-800 flex flex-col justify-center items-center gap-0.5 px-1">
+                                            <div class="flex gap-1"><span class="w-1 h-1 rounded-full bg-amber-300"></span><span class="w-1 h-1 rounded-full bg-amber-300"></span><span class="w-1 h-1 rounded-full bg-amber-300"></span><span class="w-1 h-1 rounded-full bg-amber-300"></span></div>
+                                            <div class="flex gap-1"><span class="w-1 h-1 rounded-full bg-amber-300"></span><span class="w-1 h-1 rounded-full bg-amber-300"></span><span class="w-1 h-1 rounded-full bg-amber-300"></span></div>
+                                        </div>
+                                        <span class="w-2.5 h-2.5 rounded-full bg-slate-400 border border-slate-600"></span>
+                                    </div>
+                                    <span class="text-xs font-bold text-blue-800">ช่องสายจอภาพ</span>
+                                </div>
+                                <div class="target-installed hidden w-full flex flex-col items-center justify-center"></div>
+                            </div>
+
+                            <!-- 2. ช่องเสียบเมาส์ (USB) -->
+                            <div id="target-mouse" data-target="mouse" data-zone="external"
+                                 class="drop-zone bg-white/85 border-2 border-dashed border-purple-400 rounded-xl p-2 flex flex-col items-center justify-center text-center min-h-[68px]">
+                                <div class="target-placeholder flex flex-col items-center">
+                                    <!-- กราฟิกพอร์ต USB เมาส์ -->
+                                    <div class="w-11 h-5 bg-slate-800 rounded border-2 border-slate-500 flex items-center justify-center mb-1">
+                                        <div class="w-7 h-1.5 bg-purple-400 rounded-xs"></div>
+                                    </div>
+                                    <span class="text-xs font-bold text-purple-800">ช่องเสียบเมาส์ 🖱️</span>
+                                </div>
+                                <div class="target-installed hidden w-full flex flex-col items-center justify-center"></div>
+                            </div>
+
+                            <!-- 3. ช่องเสียบคีย์บอร์ด (USB) -->
+                            <div id="target-keyboard" data-target="keyboard" data-zone="external"
+                                 class="drop-zone bg-white/90 border-2 border-dashed border-pink-400 rounded-xl p-2 flex flex-col items-center justify-center text-center min-h-[64px]">
+                                <div class="target-placeholder flex flex-col items-center">
+                                    <!-- กราฟิกพอร์ต USB คีย์บอร์ด -->
+                                    <div class="w-11 h-5 bg-slate-800 rounded border-2 border-slate-500 flex items-center justify-center mb-1">
+                                        <div class="w-7 h-1.5 bg-pink-400 rounded-xs"></div>
+                                    </div>
+                                    <span class="text-xs font-bold text-pink-800">ช่องเสียบคีย์บอร์ด ⌨️</span>
+                                </div>
+                                <div class="target-installed hidden w-full flex flex-col items-center justify-center"></div>
+                            </div>
+
+                            <!-- 4. ช่องเสียบลำโพง (Audio Jack) - แสดงในด่านที่ 4 -->
+                            <div id="target-speaker" data-target="speaker" data-zone="external"
+                                 class="drop-zone hidden bg-white/90 border-2 border-dashed border-emerald-400 rounded-xl p-2 flex flex-col items-center justify-center text-center min-h-[64px]">
+                                <div class="target-placeholder flex flex-col items-center">
+                                    <!-- กราฟิกรูแจ็คเสียงสีเขียวอ่อน -->
+                                    <div class="w-7 h-7 rounded-full bg-emerald-500 border-3 border-slate-700 flex items-center justify-center mb-1 shadow-inner" style="border-width: 3px;">
+                                        <div class="w-3 h-3 rounded-full bg-slate-900"></div>
+                                    </div>
+                                    <span class="text-xs font-bold text-emerald-800">ช่องเสียบลำโพง 🔊</span>
+                                </div>
+                                <div class="target-installed hidden w-full flex flex-col items-center justify-center"></div>
+                            </div>
+
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+
+            <!-- ========================================================= -->
+            <!-- ส่วนที่ 3: หน้าจอคอมพิวเตอร์จำลอง (Monitor) & ความคืบหน้า -->
+            <!-- ========================================================= -->
+            <section class="lg:col-span-4 bg-white/95 rounded-3xl p-3.5 sm:p-4 border-2 border-fuchsia-200 shadow-md flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-2.5 pb-2 border-b-2 border-pink-100">
+                        <div class="flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-lg bg-fuchsia-500 text-white font-bold flex items-center justify-center text-sm">3</span>
+                            <h2 class="font-bold text-base sm:text-lg text-fuchsia-950">หน้าจอคอมพิวเตอร์</h2>
+                        </div>
+                        <span id="progress-counter" class="text-sm font-bold text-pink-700 bg-pink-100 px-3 py-0.5 rounded-full border border-pink-300">
+                            0/3 ชิ้น
+                        </span>
+                    </div>
+
+                    <!-- แถบความคืบหน้าแบบดาว (ปรับจำนวนตามด่านอัตโนมัติ) -->
+                    <div class="mb-3">
+                        <div class="w-full h-3.5 bg-pink-100/80 rounded-full overflow-hidden border border-pink-200 p-0.5">
+                            <div id="progress-bar-fill" class="h-full bg-gradient-to-r from-pink-400 via-rose-400 to-fuchsia-500 rounded-full transition-all duration-500" style="width: 0%;"></div>
+                        </div>
+                        <div id="progress-stars" class="flex justify-between px-1 mt-1 text-xs font-semibold text-slate-400">
+                            <!-- สร้างไอคอนดาวความคืบหน้าตามจำนวนชิ้นส่วนของด่าน -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- กราฟิกจอคอมพิวเตอร์จำลอง (Monitor) -->
+                <div class="flex-1 flex flex-col items-center justify-center my-1">
+                    <!-- ขอบจอมอนิเตอร์โทนชมพู-โรสโกลด์ -->
+                    <div class="w-full max-w-[340px] bg-rose-950 rounded-3xl p-3 sm:p-3.5 shadow-xl border-4 border-pink-300 relative">
+                        <!-- กล้องเว็บแคมจำลอง -->
+                        <div class="w-2 h-2 rounded-full bg-pink-400/70 mx-auto mb-2"></div>
+
+                        <!-- พื้นที่แสดงผลหน้าจอ (เริ่มต้น: จอดำสนิท) -->
+                        <div id="monitor-screen" class="w-full aspect-[16/10] bg-slate-950 rounded-2xl overflow-hidden relative flex flex-col items-center justify-center p-3 text-center border-2 border-rose-900 transition-colors duration-700">
+                            
+                            <!-- สถานะที่ 1: ปิดเครื่อง (หน้าจอดำ) -->
+                            <div id="screen-state-off" class="flex flex-col items-center justify-center text-slate-500">
+                                <div class="text-3xl sm:text-4xl mb-1.5 opacity-60">💤</div>
+                                <p class="text-xs sm:text-sm font-semibold text-pink-200/80">หน้าจอปิดอยู่ (ไม่มีสัญญาณ)</p>
+                                <p id="screen-off-hint" class="text-[11px] text-pink-300/60 mt-0.5">ประกอบชิ้นส่วนให้ครบตามภารกิจด่านนี้</p>
+                            </div>
+
+                            <!-- สถานะที่ 2: กำลังโหลดระบบปฏิบัติการ (Booting) -->
+                            <div id="screen-state-booting" class="hidden w-full flex-col items-center justify-center text-white">
+                                <div class="w-12 h-12 rounded-2xl bg-white/25 backdrop-blur flex items-center justify-center text-2xl mb-2 animate-bounce">
+                                    🌸
+                                </div>
+                                <p class="font-bold text-sm sm:text-base drop-shadow">กำลังเปิดระบบปฏิบัติการ...</p>
+                                <p id="boot-status-msg" class="text-xs text-pink-100 mt-0.5 mb-2">ตรวจสอบฮาร์ดแวร์เรียบร้อย!</p>
+                                <div class="w-3/4 h-2.5 bg-rose-950/40 rounded-full overflow-hidden p-0.5">
+                                    <div id="boot-loader-bar" class="h-full bg-amber-300 rounded-full"></div>
+                                </div>
+                            </div>
+
+                            <!-- สถานะที่ 3: เปิดติดพร้อมใช้งาน (Desktop OS) -->
+                            <div id="screen-state-on" class="hidden w-full h-full flex-col justify-between text-left relative">
+                                <!-- ไอคอนบนหน้าจอ Desktop -->
+                                <div class="flex items-start justify-between">
+                                    <div class="flex gap-2">
+                                        <div class="flex flex-col items-center bg-white/30 backdrop-blur-xs p-1.5 rounded-xl">
+                                            <span class="text-base">📁</span>
+                                            <span class="text-[9px] font-bold text-white drop-shadow">งานของฉัน</span>
+                                        </div>
+                                        <div class="flex flex-col items-center bg-white/30 backdrop-blur-xs p-1.5 rounded-xl">
+                                            <span class="text-base">🎨</span>
+                                            <span class="text-[9px] font-bold text-white drop-shadow">วาดภาพ</span>
+                                        </div>
+                                    </div>
+                                    <span class="bg-emerald-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
+                                        พร้อมใช้งาน ✓
+                                    </span>
+                                </div>
+
+                                <!-- การ์ดต้อนรับกลางหน้าจอ -->
+                                <div class="bg-white/95 rounded-xl p-2 text-center shadow-md my-auto border border-pink-200">
+                                    <p id="desktop-welcome-title" class="text-xs sm:text-sm font-bold text-pink-700">🎉 ผ่านด่านสำเร็จแล้ว!</p>
+                                    <button id="btn-show-medal" type="button"
+                                        class="mt-1 px-3 py-1 rounded-lg bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white font-bold text-xs shadow transition active:scale-95">
+                                        รับรางวัล / ไปด่านถัดไป 🏆
+                                    </button>
+                                </div>
+
+                                <!-- แถบ Taskbar ด้านล่างจอ -->
+                                <div class="w-full h-5 bg-rose-950/85 rounded-lg px-2 flex items-center justify-between text-[10px] text-white">
+                                    <span class="font-bold text-pink-300">✿ เริ่มต้น</span>
+                                    <span>Pink PC OS</span>
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <!-- ปุ่มไฟสถานะใต้ขอบจอ -->
+                        <div class="flex items-center justify-between mt-2 px-2">
+                            <span class="text-[10px] font-bold tracking-wider text-pink-300">PINK-JUNIOR</span>
+                            <div class="flex items-center gap-1.5">
+                                <span id="monitor-led" class="w-2.5 h-2.5 rounded-full bg-slate-600 transition-colors duration-500"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ขาตั้งหน้าจอ -->
+                    <div class="w-12 h-6 bg-gradient-to-b from-pink-300 to-rose-400"></div>
+                    <div class="w-28 h-3 bg-rose-900 rounded-full shadow"></div>
+                </div>
+
+                <!-- คำแนะนำสั้นด้านล่างจอ -->
+                <div class="mt-3 bg-pink-50 rounded-2xl p-2.5 border border-pink-200 text-xs text-pink-900 flex items-center gap-2">
+                    <span class="text-lg">🧲</span>
+                    <span><strong>ระบบแม่เหล็กช่วยวาง:</strong> ลากชิ้นส่วนเข้าใกล้ช่องที่ถูกต้อง ระบบจะดูดเข้าล็อกให้อัตโนมัติ!</span>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- หน้าต่างแสดงเหรียญรางวัลเมื่อผ่านด่าน (Victory Modal) -->
+    <!-- ========================================================= -->
+    <div id="victory-modal" class="fixed inset-0 z-40 bg-rose-950/60 backdrop-blur-xs hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 border-4 border-pink-300 shadow-2xl text-center relative animate-pop-in">
+            <!-- เหรียญรางวัล SVG โทนชมพู-ทอง -->
+            <div class="w-28 h-28 mx-auto mb-3 animate-float">
+                <svg viewBox="0 0 120 120" class="w-full h-full">
+                    <!-- ริบบิ้นสีชมพูพาสเทล -->
+                    <polygon points="35,10 55,10 62,52 42,52" fill="#F472B6"/>
+                    <polygon points="85,10 65,10 58,52 78,52" fill="#FB7185"/>
+                    <!-- ขอบเหรียญทอง -->
+                    <circle cx="60" cy="72" r="38" fill="#F59E0B" stroke="#B45309" stroke-width="3"/>
+                    <circle cx="60" cy="72" r="31" fill="#FDE047" stroke="#F59E0B" stroke-width="2"/>
+                    <!-- ดาวตรงกลาง -->
+                    <polygon points="60,48 66,62 81,64 70,74 73,89 60,81 47,89 50,74 39,64 54,62" fill="#EC4899" stroke="#BE185D" stroke-width="1.5"/>
+                </svg>
+            </div>
+
+            <span id="victory-stage-badge" class="inline-block px-3 py-1 rounded-full bg-pink-100 text-pink-800 font-bold text-xs mb-2">
+                ผ่านด่านที่ 1 สำเร็จ!
+            </span>
+            <h2 id="victory-medal-title" class="text-2xl sm:text-3xl font-bold text-rose-950 mb-1">
+                นักต่อสายมือใหม่ 🎀
+            </h2>
+            <p id="victory-medal-desc" class="text-sm sm:text-base text-slate-600 mb-5 leading-relaxed">
+                ยินดีด้วย! น้องผ่านภารกิจด่านนี้ได้สำเร็จ คอมพิวเตอร์เปิดติดพร้อมใช้งานแล้ว!
+            </p>
+
+            <div class="flex flex-col gap-2.5 justify-center">
+                <!-- ปุ่มไปด่านถัดไป (แสดงเมื่อยังไม่ถึงด่านสุดท้าย) -->
+                <button id="btn-next-stage" type="button"
+                    class="w-full px-5 py-3.5 rounded-2xl bg-gradient-to-r from-pink-500 via-rose-500 to-fuchsia-500 hover:from-pink-600 hover:to-fuchsia-600 text-white font-bold text-base sm:text-lg shadow-lg transition active:scale-95">
+                    ไปด่านถัดไป ➡️
+                </button>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="btn-close-victory" type="button"
+                        class="px-4 py-2.5 rounded-2xl bg-pink-100 hover:bg-pink-200 text-pink-800 font-bold text-xs sm:text-sm border-2 border-pink-300 transition active:scale-95">
+                        ดูหน้าจอ 🖥️
+                    </button>
+                    <button id="btn-play-again" type="button"
+                        class="px-4 py-2.5 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-xs sm:text-sm border-2 border-rose-300 transition active:scale-95">
+                        เล่นด่านนี้ซ้ำ 🔄
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- หน้าต่างคู่มือวิธีเล่นสั้นๆ (Help Modal) -->
+    <!-- ========================================================= -->
+    <div id="help-modal" class="fixed inset-0 z-40 bg-rose-950/60 backdrop-blur-xs hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 border-4 border-pink-300 shadow-2xl animate-pop-in">
+            <div class="flex items-center justify-between mb-3 pb-2 border-b-2 border-pink-100">
+                <h3 class="text-xl font-bold text-pink-950 flex items-center gap-2">
+                    <span>💡</span> วิธีเล่นห้องช่างจิ๋ว (4 ด่าน)
+                </h3>
+                <button id="btn-close-help" type="button" class="w-8 h-8 rounded-full bg-pink-100 hover:bg-pink-200 font-bold text-pink-700">✕</button>
+            </div>
+            <ul class="space-y-3 text-sm sm:text-base text-slate-700 mb-5">
+                <li class="flex items-start gap-2.5">
+                    <span class="bg-pink-100 text-pink-700 font-bold px-2 py-0.5 rounded-lg shrink-0">ด่าน 1</span>
+                    <span><strong>นักต่อสายมือใหม่ (3 ชิ้น):</strong> ฝึกต่อสายจอภาพ เมาส์ และคีย์บอร์ดที่พอร์ตหลังเคส</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="bg-rose-100 text-rose-700 font-bold px-2 py-0.5 rounded-lg shrink-0">ด่าน 2</span>
+                    <span><strong>ช่างซ่อมเมนบอร์ด (3 ชิ้น):</strong> ฝึกติดตั้ง CPU, RAM และ Hard Disk ภายในตัวเคส</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="bg-fuchsia-100 text-fuchsia-700 font-bold px-2 py-0.5 rounded-lg shrink-0">ด่าน 3</span>
+                    <span><strong>ช่างประกอบคอมตัวจริง (6 ชิ้น):</strong> ประกอบคอมพิวเตอร์ครบทั้งภายในและภายนอก</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded-lg shrink-0">ด่าน 4</span>
+                    <span><strong>เซียนอัปเกรดมัลติมีเดีย (7 ชิ้น):</strong> เพิ่มการติดตั้ง <strong>ลำโพง (Speaker)</strong> ครบชุดใหญ่!</span>
+                </li>
+            </ul>
+            <button id="btn-got-it" type="button" class="w-full py-3 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white font-bold text-base shadow transition active:scale-95">
+                เข้าใจแล้ว ลุยเลย! 🚀
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- หน้าต่างเข้าสู่ระบบผู้ดูแลระบบ (Admin Login Modal) -->
+    <!-- ========================================================= -->
+    <div id="admin-login-modal" class="fixed inset-0 z-50 bg-rose-950/60 backdrop-blur-xs hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 border-4 border-purple-300 shadow-2xl animate-pop-in text-center">
+            <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-purple-100 border-2 border-purple-300 flex items-center justify-center text-3xl">
+                🔐
+            </div>
+            <h3 class="text-xl font-bold text-purple-950 mb-1">เข้าสู่โหมดผู้ดูแลระบบ</h3>
+            <p class="text-xs sm:text-sm text-slate-600 mb-4">
+                สำหรับคุณครูหรือผู้ดูแลระบบ กรุณากรอกรหัสผ่านเพื่อเข้าใช้งาน
+            </p>
+
+            <form id="admin-login-form" class="space-y-3">
+                <div>
+                    <input id="admin-password-input" type="password" inputmode="numeric" placeholder="กรอกรหัสผ่าน..." autocomplete="off"
+                        class="w-full px-4 py-3 rounded-2xl border-2 border-purple-200 focus:border-purple-500 focus:outline-none text-center text-lg font-bold tracking-widest text-purple-950 bg-purple-50/50">
+                    <p id="admin-login-error" class="hidden text-xs font-bold text-rose-600 mt-1.5">
+                        ❌ รหัสผ่านไม่ถูกต้อง ลองใหม่อีกครั้งนะ!
+                    </p>
+                    <p class="text-[11px] text-slate-400 mt-1.5">
+                        (รหัสผ่านเริ่มต้นสำหรับคุณครู: <span class="font-bold text-purple-600">1234</span>)
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button id="btn-cancel-admin-login" type="button"
+                        class="py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition active:scale-95">
+                        ยกเลิก
+                    </button>
+                    <button type="submit"
+                        class="py-2.5 rounded-2xl bg-gradient-to-r from-purple-500 to-fuchsia-500 hover:from-purple-600 hover:to-fuchsia-600 text-white font-bold text-sm shadow transition active:scale-95">
+                        เข้าสู่ระบบ 🔓
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- หน้าต่างแผงควบคุมผู้ดูแลระบบ (Admin Control Panel Modal) -->
+    <!-- ========================================================= -->
+    <div id="admin-panel-modal" class="fixed inset-0 z-50 bg-rose-950/60 backdrop-blur-xs hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 border-4 border-purple-300 shadow-2xl animate-pop-in">
+            <div class="flex items-center justify-between mb-3 pb-2 border-b-2 border-purple-100">
+                <h3 class="text-lg sm:text-xl font-bold text-purple-950 flex items-center gap-2">
+                    <span>👑</span> แผงควบคุมผู้ดูแลระบบ
+                </h3>
+                <button id="btn-close-admin-panel" type="button" class="w-8 h-8 rounded-full bg-purple-100 hover:bg-purple-200 font-bold text-purple-700">✕</button>
+            </div>
+
+            <div class="space-y-3 text-sm mb-5">
+                <div class="bg-purple-50 p-3 rounded-2xl border border-purple-200">
+                    <p class="font-bold text-purple-900 mb-2">🎯 การจัดการด่านการเรียนรู้</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="btn-panel-unlock-all" type="button"
+                            class="py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs shadow-sm transition active:scale-95">
+                            🔓 ปลดล็อกครบทุกด่าน
+                        </button>
+                        <button id="btn-panel-reset-progress" type="button"
+                            class="py-2 px-3 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs shadow-sm transition active:scale-95">
+                            🔒 รีเซ็ตล็อกด่านใหม่
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-pink-50 p-3 rounded-2xl border border-pink-200">
+                    <p class="font-bold text-pink-900 mb-2">🔑 เปลี่ยนรหัสผ่านผู้ดูแลระบบ</p>
+                    <div class="flex gap-2">
+                        <input id="new-admin-password" type="text" placeholder="ตั้งรหัสผ่านใหม่..." maxlength="12"
+                            class="flex-1 px-3 py-2 rounded-xl border-2 border-pink-200 focus:border-pink-400 focus:outline-none text-xs font-bold text-slate-800 bg-white">
+                        <button id="btn-save-new-password" type="button"
+                            class="px-3 py-2 rounded-xl bg-pink-500 hover:bg-pink-600 text-white font-bold text-xs transition active:scale-95">
+                            บันทึก
+                        </button>
+                    </div>
+                    <p id="password-saved-msg" class="hidden text-xs font-bold text-emerald-600 mt-1.5">
+                        ✅ บันทึกรหัสผ่านใหม่เรียบร้อยแล้ว!
+                    </p>
+                </div>
+            </div>
+
+            <button id="btn-switch-to-student" type="button"
+                class="w-full py-3 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white font-bold text-sm sm:text-base shadow transition active:scale-95 flex items-center justify-center gap-2">
+                <span>🎓</span> ออกจากโหมดผู้ดูแล (กลับสู่โหมดนักเรียน)
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- JavaScript: ระบบเสียงสังเคราะห์, ระบบลากวางแม่เหล็ก, และ 4 ด่าน -->
+    <!-- ========================================================= -->
+    <script>
+        /**
+         * 1. ระบบเสียงสังเคราะห์ด้วย Web Audio API (ไม่ใช้ไฟล์ภายนอก)
+         * สร้างเสียงเอฟเฟกต์ 4 แบบ: หยิบชิ้นส่วน, วางถูก ("ติ๊ง"), วางผิด ("ตึ๊งต่อง"), และเสียงบูตคอมพิวเตอร์
+         */
+        class SoundSynthesizer {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContextClass) {
+                        this.ctx = new AudioContextClass();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggle() {
+                this.enabled = !this.enabled;
+                if (this.enabled) {
+                    this.init();
+                    this.playPickup();
+                }
+                return this.enabled;
+            }
+
+            // เสียงตอนหยิบชิ้นส่วน (เสียงป๊อปน่ารักๆ)
+            playPickup() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(360, now);
+                osc.frequency.exponentialRampToValueAtTime(580, now + 0.09);
+
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(now);
+                osc.stop(now + 0.09);
+            }
+
+            // เสียง "ติ๊ง" ตอนวางถูกต้อง
+            playCorrect() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const notes = [659.25, 987.77]; // โน้ต E5 -> B5 สดใส
+
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    const startTime = now + idx * 0.08;
+
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, startTime);
+
+                    gain.gain.setValueAtTime(0.25, startTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.42);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start(startTime);
+                    osc.stop(startTime + 0.42);
+                });
+            }
+
+            // เสียง "ตึ๊งต่อง" เบาๆ ตอนวางผิดช่อง
+            playWrong() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const tones = [
+                    { freq: 329.63, delay: 0, dur: 0.14 },    // ตึ๊ง (E4)
+                    { freq: 246.94, delay: 0.14, dur: 0.24 }  // ต่อง (B3)
+                ];
+
+                tones.forEach(t => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    const start = now + t.delay;
+
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(t.freq, start);
+
+                    gain.gain.setValueAtTime(0.2, start);
+                    gain.gain.exponentialRampToValueAtTime(0.001, start + t.dur);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start(start);
+                    osc.stop(start + t.dur);
+                });
+            }
+
+            // เสียงบูตเครื่องคอมพิวเตอร์เมื่อประกอบครบ 6 ชิ้น
+            playBoot() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                // ทำนองเปิดเครื่องคอมพิวเตอร์แบบสดใส (C Major 9 Arpeggio)
+                const melody = [
+                    { freq: 523.25, time: 0.00, dur: 0.25 }, // C5
+                    { freq: 659.25, time: 0.14, dur: 0.25 }, // E5
+                    { freq: 783.99, time: 0.28, dur: 0.25 }, // G5
+                    { freq: 987.77, time: 0.42, dur: 0.35 }, // B5
+                    { freq: 1046.50, time: 0.58, dur: 0.75 } // C6
+                ];
+
+                melody.forEach(note => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    const start = now + note.time;
+
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(note.freq, start);
+
+                    gain.gain.setValueAtTime(0.22, start);
+                    gain.gain.exponentialRampToValueAtTime(0.001, start + note.dur);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start(start);
+                    osc.stop(start + note.dur);
+                });
+            }
+        }
+
+        const audio = new SoundSynthesizer();
+
+        /**
+         * 2. ข้อมูลความรู้ด้านวิทยาการคำนวณสำหรับเด็ก ป.3–ป.6 และข้อความแนะนำเมื่อวางผิด
+         */
+        const HARDWARE_INFO = {
+            cpu: {
+                name: 'ซีพียู (CPU)',
+                zone: 'internal',
+                correctMsg: 'ถูกต้อง! <strong>ซีพียู (CPU)</strong> คือหน่วยประมวลผลกลาง เปรียบเสมือน <strong>"สมองของคอมพิวเตอร์"</strong> คอยคิดคำนวณและสั่งงานทุกอย่างในเครื่อง!',
+                installedLabel: 'CPU ติดตั้งแล้ว'
+            },
+            ram: {
+                name: 'แรม (RAM)',
+                zone: 'internal',
+                correctMsg: 'เก่งมาก! <strong>แรม (RAM)</strong> คือหน่วยความจำชั่วคราว เปรียบเสมือน <strong>"โต๊ะทำงาน"</strong> ช่วยให้คอมพิวเตอร์เปิดหลายโปรแกรมพร้อมกันได้ลื่นไหล!',
+                installedLabel: 'RAM เสียบแน่นแล้ว'
+            },
+            hdd: {
+                name: 'ฮาร์ดดิสก์ (Hard Disk)',
+                zone: 'internal',
+                correctMsg: 'ยอดเยี่ยม! <strong>ฮาร์ดดิสก์ (Hard Disk)</strong> คือหน่วยเก็บข้อมูลถาวร เปรียบเสมือน <strong>"ตู้เก็บเอกสาร"</strong> เก็บไฟล์งาน รูปภาพ และเกมไว้แม้ปิดเครื่อง!',
+                installedLabel: 'Hard Disk พร้อมใช้งาน'
+            },
+            monitor_cable: {
+                name: 'สายจอภาพ',
+                zone: 'external',
+                correctMsg: 'เยี่ยมเลย! <strong>สายจอภาพ</strong> ทำหน้าที่ส่งสัญญาณภาพจากตัวเครื่องคอมพิวเตอร์ไปยังหน้าจอ ทำให้เรามองเห็นภาพและตัวอักษรได้!',
+                installedLabel: 'ต่อสายจอภาพแล้ว'
+            },
+            mouse: {
+                name: 'เมาส์ (Mouse)',
+                zone: 'external',
+                correctMsg: 'ถูกต้อง! <strong>เมาส์ (Mouse)</strong> เป็นอุปกรณ์รับข้อมูล (Input) ใช้ควบคุมตัวชี้บนหน้าจอ คลิกเลือกคำสั่ง และลากวางสิ่งต่างๆ!',
+                installedLabel: 'ต่อเมาส์แล้ว'
+            },
+            keyboard: {
+                name: 'คีย์บอร์ด (Keyboard)',
+                zone: 'external',
+                correctMsg: 'สุดยอด! <strong>คีย์บอร์ด (Keyboard)</strong> เป็นอุปกรณ์รับข้อมูล (Input) ใช้พิมพ์ตัวอักษร ตัวเลข และป้อนคำสั่งเข้าสู่คอมพิวเตอร์!',
+                installedLabel: 'ต่อคีย์บอร์ดแล้ว'
+            },
+            speaker: {
+                name: 'ลำโพง (Speaker)',
+                zone: 'external',
+                correctMsg: 'ยอดเยี่ยม! <strong>ลำโพง (Speaker)</strong> เป็นอุปกรณ์แสดงผลข้อมูล (Output) ทำหน้าที่แปลงสัญญาณไฟฟ้าให้เป็นเสียงเพลงและเสียงพูดให้เราได้ยิน!',
+                installedLabel: 'ต่อลำโพงแล้ว'
+            }
+        };
+
+        /**
+         * โครงสร้างข้อมูลด่านทั้ง 4 ด่าน (ไต่ระดับจากง่ายไปท้าทาย)
+         */
+        const STAGES = [
+            {
+                id: 1,
+                shortTitle: 'ด่าน 1: ต่อสายพื้นฐาน',
+                fullTitle: 'ด่านที่ 1: นักต่อสายมือใหม่',
+                parts: ['monitor_cable', 'mouse', 'keyboard'],
+                introMsg: 'ยินดีต้อนรับสู่ <strong>ด่านที่ 1 (3 ชิ้น)</strong>! เริ่มจากงานพื้นฐาน ลองต่อ <strong>อุปกรณ์ภายนอก</strong> เข้ากับช่องพอร์ตด้านหลังเคส (โซน 2) ให้ถูกต้องนะ!',
+                medalTitle: 'นักต่อสายมือใหม่ 🎀',
+                medalDesc: 'เก่งมาก! น้องรู้จักการต่อสายจอภาพ เมาส์ และคีย์บอร์ดเข้ากับพอร์ตหลังเคสแล้ว พร้อมลุยด่านที่ 2 เปิดฝาเคสหรือยัง?'
+            },
+            {
+                id: 2,
+                shortTitle: 'ด่าน 2: เมนบอร์ดในเคส',
+                fullTitle: 'ด่านที่ 2: ช่างซ่อมเมนบอร์ด',
+                parts: ['cpu', 'ram', 'hdd'],
+                introMsg: 'เก่งมากที่มาถึง <strong>ด่านที่ 2 (3 ชิ้น)</strong>! คราวนี้มาเปิดฝาเคส แล้วติดตั้ง <strong>อุปกรณ์ภายใน</strong> บนเมนบอร์ด (โซน 1) ให้ถูกช่องนะ!',
+                medalTitle: 'ช่างซ่อมเมนบอร์ด 💖',
+                medalDesc: 'สุดยอด! น้องแยกแยะสมอง (CPU) ความจำชั่วคราว (RAM) และที่เก็บข้อมูล (Hard Disk) ได้แม่นยำมาก!'
+            },
+            {
+                id: 3,
+                shortTitle: 'ด่าน 3: ประกอบครบ 6 ชิ้น',
+                fullTitle: 'ด่านที่ 3: ช่างประกอบคอมตัวจริง',
+                parts: ['cpu', 'ram', 'hdd', 'monitor_cable', 'mouse', 'keyboard'],
+                introMsg: 'ถึงเวลาของ <strong>ด่านที่ 3 (6 ชิ้น)</strong>! รวมพลังความรู้ทั้งหมด ประกอบคอมพิวเตอร์ให้ครบทั้ง <strong>ภายในและภายนอก 6 ชิ้น</strong> เลย!',
+                medalTitle: 'ช่างประกอบคอมตัวจริง 🌸',
+                medalDesc: 'ยอดเยี่ยมไร้ที่ติ! น้องประกอบคอมพิวเตอร์ครบทั้ง 6 ชิ้นได้ด้วยตัวเอง เหลืออีก 1 ด่านพิเศษอัปเกรดเสียงนะ!'
+            },
+            {
+                id: 4,
+                shortTitle: 'ด่าน 4: ชุดใหญ่ 7 ชิ้น',
+                fullTitle: 'ด่านที่ 4: เซียนอัปเกรดมัลติมีเดีย',
+                parts: ['cpu', 'ram', 'hdd', 'monitor_cable', 'mouse', 'keyboard', 'speaker'],
+                introMsg: 'ภารกิจลับ <strong>ด่านที่ 4 (7 ชิ้น)</strong>! นอกจาก 6 ชิ้นหลักแล้ว ลองติดตั้ง <strong>ลำโพง (Speaker)</strong> ที่พอร์ตหลังเคสเพิ่มรวมเป็น <strong>7 ชิ้น</strong> นะ!',
+                medalTitle: 'สุดยอดช่างคอมจิ๋วระดับตำนาน 👑',
+                medalDesc: 'ขอแสดงความยินดี! น้องผ่านครบทั้ง 4 ด่าน ประกอบคอมพิวเตอร์พร้อมระบบเสียงมัลติมีเดียได้สมบูรณ์แบบ 100%!'
+            }
+        ];
+
+        /**
+         * ฟังก์ชันสร้างข้อความอธิบายเหตุผลที่เข้าใจง่ายเมื่อนักเรียนวางผิดช่อง
+         */
+        function getSmartHint(partId, targetId) {
+            const part = HARDWARE_INFO[partId];
+            const targetZone = document.getElementById(`target-${targetId}`)?.dataset.zone;
+
+            // กรณีสลับระหว่าง CPU กับ RAM
+            if (partId === 'ram' && targetId === 'cpu') {
+                return 'ช่องสี่เหลี่ยมตรงกลางนี้สำหรับ <strong>CPU</strong> ที่เป็นสมองของเครื่อง ส่วน <strong>RAM</strong> ต้องใส่ช่องร่องยาวๆ ด้านข้างนะ!';
+            }
+            if (partId === 'cpu' && targetId === 'ram') {
+                return 'ช่องร่องยาวๆ นี้สำหรับเสียบ <strong>RAM</strong> ที่เป็นหน่วยความจำชั่วคราว ส่วน <strong>CPU</strong> ต้องใส่ช่องสี่เหลี่ยมตรงกลางนะ!';
+            }
+
+            // กรณีนำอุปกรณ์ภายใน (CPU, RAM, HDD) ไปเสียบพอร์ตหลังเคส
+            if (part.zone === 'internal' && targetZone === 'external') {
+                return `<strong>${part.name}</strong> เป็นอุปกรณ์ภายใน ต้องนำไปติดตั้งบนเมนบอร์ดในตัวเคสนะ (โซนที่ 1 ด้านซ้าย)!`;
+            }
+
+            // กรณีนำอุปกรณ์ภายนอก (สายจอ, เมาส์, คีย์บอร์ด, ลำโพง) ไปใส่ในเมนบอร์ด
+            if (part.zone === 'external' && targetZone === 'internal') {
+                return `<strong>${part.name}</strong> เป็นอุปกรณ์ต่อพ่วงภายนอก ต้องนำไปเสียบที่ช่องพอร์ตด้านหลังเคสนะ (โซนที่ 2 ตรงกลาง)!`;
+            }
+
+            // กรณีวางผิดช่องภายในตัวเคสด้วยกันเอง
+            if (partId === 'hdd' && (targetId === 'cpu' || targetId === 'ram')) {
+                return 'ช่องบนแผงวงจรนี้สำหรับชิป CPU และ RAM ส่วน <strong>ฮาร์ดดิสก์</strong> กล่องสี่เหลี่ยมใหญ่ต้องวางในช่องเก็บไดรฟ์ด้านล่างนะ!';
+            }
+            if ((partId === 'cpu' || partId === 'ram') && targetId === 'hdd') {
+                return 'ช่องวางไดรฟ์ด้านล่างนี้สำหรับ <strong>ฮาร์ดดิสก์</strong> ส่วนชิปเล็กๆ อย่าง CPU และ RAM ต้องติดตั้งบนแผงเมนบอร์ดด้านบนนะ!';
+            }
+
+            // กรณีเกี่ยวกับลำโพง
+            if (partId === 'speaker' && targetId !== 'speaker') {
+                return 'หัวแจ็คกลมสีเขียวของ <strong>ลำโพง</strong> ต้องเสียบเข้ากับ <strong>ช่องเสียบลำโพง 🔊</strong> ทรงกลมด้านล่างสุดนะ!';
+            }
+            if (partId !== 'speaker' && targetId === 'speaker') {
+                return 'รูกลมสีเขียวนี้สำหรับเสียบหัวแจ็คของ <strong>ลำโพง 🔊</strong> เท่านั้นนะ!';
+            }
+
+            // กรณีวางผิดช่องพอร์ตหลังเคสด้วยกันเอง
+            if (partId === 'monitor_cable' && (targetId === 'mouse' || targetId === 'keyboard')) {
+                return 'หัวปลั๊กสายจอสีน้ำเงินมีขนาดใหญ่และมีรูเข็ม ต้องเสียบเข้ากับ <strong>ช่องสายจอภาพสีน้ำเงิน</strong> ด้านบนนะ!';
+            }
+            if ((partId === 'mouse' || partId === 'keyboard') && targetId === 'monitor_cable') {
+                return 'ช่องสีน้ำเงินด้านบนนี้สำหรับ <strong>สายจอภาพ</strong> เท่านั้น ส่วนหัวปลั๊ก USB ของเมาส์และคีย์บอร์ดต้องเสียบช่องสี่เหลี่ยมเล็กด้านล่างนะ!';
+            }
+            if ((partId === 'mouse' && targetId === 'keyboard') || (partId === 'keyboard' && targetId === 'mouse')) {
+                return 'เกือบถูกแล้ว! พอร์ต USB อยู่ใกล้กัน ลองสังเกตไอคอนรูป <strong>เมาส์ 🖱️</strong> กับ <strong>คีย์บอร์ด ⌨️</strong> ที่ช่องเสียบดูนะ!';
+            }
+
+            return 'ช่องนี้ยังไม่ตรงกับหัวต่อของชิ้นส่วนนี้ ลองสังเกตรูปร่างและชื่อช่องเสียบอีกครั้งนะ!';
+        }
+
+        /**
+         * 3. ตัวแปรสถานะเกมและการจัดการ UI (รองรับโหมดนักเรียนและโหมดผู้ดูแลระบบ)
+         */
+        let currentStageIndex = 0;
+        let isAdminMode = false;
+        let adminPassword = localStorage.getItem('pc_builder_admin_pass') || '1234';
+        const completedStages = new Set();
+        const installedParts = new Set();
+        // ด่านที่ปลดล็อกแล้วสำหรับโหมดนักเรียน (เริ่มต้นปลดล็อกเฉพาะด่านที่ 1)
+        const unlockedStageIds = new Set([1]);
+
+        // อ้างอิง Element สำคัญ
+        const feedbackBox = document.getElementById('feedback-box');
+        const feedbackBadge = document.getElementById('feedback-badge');
+        const feedbackText = document.getElementById('feedback-text');
+        const stagePillLabel = document.getElementById('stage-pill-label');
+        const mascotAvatar = document.getElementById('mascot-avatar');
+        const progressCounter = document.getElementById('progress-counter');
+        const progressBarFill = document.getElementById('progress-bar-fill');
+        const progressStars = document.getElementById('progress-stars');
+        const casePowerLed = document.getElementById('case-power-led');
+        const casePowerText = document.getElementById('case-power-text');
+        const monitorScreen = document.getElementById('monitor-screen');
+        const monitorLed = document.getElementById('monitor-led');
+
+        function getCurrentStage() {
+            return STAGES[currentStageIndex];
+        }
+
+        /**
+         * ตรวจสอบว่าด่านที่กำหนดสามารถเข้าเล่นได้หรือไม่
+         */
+        function isStageAccessible(stageId) {
+            if (isAdminMode) return true;
+            return unlockedStageIds.has(stageId);
+        }
+
+        /**
+         * สร้างปุ่มแถบเลือกด่านด้านบน (ล็อกตามลำดับในโหมดนักเรียน / อิสระในโหมดผู้ดูแล)
+         */
+        function renderStageTabs() {
+            const container = document.getElementById('stage-tabs');
+            container.innerHTML = '';
+
+            STAGES.forEach((stage, idx) => {
+                const isActive = idx === currentStageIndex;
+                const isCleared = completedStages.has(stage.id);
+                const canPlay = isStageAccessible(stage.id);
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+
+                if (!canPlay) {
+                    // ด่านที่ยังถูกล็อกในโหมดนักเรียน
+                    btn.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 border-2 bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-80';
+                    btn.innerHTML = `
+                        <span>🔒</span>
+                        <span>${stage.shortTitle}</span>
+                    `;
+                    btn.addEventListener('click', () => {
+                        audio.playWrong();
+                        const prevStage = STAGES[idx - 1];
+                        showFeedback(
+                            'hint',
+                            'ด่านนี้ยังล็อกอยู่นะ 🔒',
+                            `ในโหมดนักเรียน ต้องเล่นผ่าน <strong>${prevStage ? prevStage.shortTitle : 'ด่านก่อนหน้า'}</strong> ให้สำเร็จก่อน ถึงจะปลดล็อกด่านนี้ได้นะ!`
+                        );
+                    });
+                } else {
+                    btn.className = `px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition active:scale-95 flex items-center gap-1.5 border-2 ${
+                        isActive
+                            ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white border-pink-600 shadow-sm'
+                            : isCleared
+                                ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : 'bg-white hover:bg-pink-100/70 text-pink-800 border-pink-200'
+                    }`;
+
+                    const icon = isCleared ? '✅' : isActive ? '🌸' : (isAdminMode ? '👑' : '🔓');
+                    btn.innerHTML = `
+                        <span>${icon}</span>
+                        <span>${stage.shortTitle}</span>
+                    `;
+
+                    btn.addEventListener('click', () => {
+                        audio.playPickup();
+                        loadStage(idx);
+                    });
+                }
+
+                container.appendChild(btn);
+            });
+
+            document.getElementById('stages-cleared-count').textContent = `${completedStages.size}/${STAGES.length} ด่าน`;
+        }
+
+        /**
+         * อัปเดต UI เมื่อสลับระหว่างโหมดนักเรียนและโหมดผู้ดูแลระบบ
+         */
+        function updateModeUI() {
+            const btnMode = document.getElementById('btn-mode-switch');
+            const modeIcon = document.getElementById('mode-icon');
+            const modeLabel = document.getElementById('mode-label');
+            const adminQuickBar = document.getElementById('admin-quick-bar');
+
+            if (isAdminMode) {
+                modeIcon.textContent = '👑';
+                modeLabel.textContent = 'โหมดผู้ดูแลระบบ';
+                btnMode.className = 'px-2.5 py-2 sm:px-3.5 sm:py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs sm:text-sm border-2 border-purple-700 transition active:scale-95 flex items-center gap-1.5 shadow-sm';
+                adminQuickBar.classList.remove('hidden');
+                adminQuickBar.classList.add('flex');
+            } else {
+                modeIcon.textContent = '🎓';
+                modeLabel.textContent = 'โหมดนักเรียน';
+                btnMode.className = 'px-2.5 py-2 sm:px-3.5 sm:py-2 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-800 font-semibold text-xs sm:text-sm border-2 border-purple-300 transition active:scale-95 flex items-center gap-1.5 shadow-sm';
+                adminQuickBar.classList.add('hidden');
+                adminQuickBar.classList.remove('flex');
+            }
+
+            renderStageTabs();
+        }
+
+        /**
+         * อัปเดตกล่องข้อความแจ้งเตือนผลตอบรับทันที (Instant Feedback)
+         */
+        function showFeedback(type, badgeText, htmlMessage) {
+            feedbackBox.classList.remove('animate-shake', 'border-pink-300', 'border-emerald-400', 'border-amber-400', 'bg-white', 'bg-emerald-50/70', 'bg-amber-50/80');
+            void feedbackBox.offsetWidth; // รีเซ็ตแอนิเมชัน
+
+            if (type === 'success') {
+                feedbackBox.classList.add('border-emerald-400', 'bg-emerald-50/70');
+                feedbackBadge.className = 'inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500 text-white';
+                mascotAvatar.className = 'w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-emerald-100 border-2 border-emerald-400 flex items-center justify-center shrink-0 animate-pop-in';
+            } else if (type === 'hint') {
+                feedbackBox.classList.add('border-amber-400', 'bg-amber-50/80', 'animate-shake');
+                feedbackBadge.className = 'inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500 text-white';
+                mascotAvatar.className = 'w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-amber-100 border-2 border-amber-400 flex items-center justify-center shrink-0';
+            } else {
+                feedbackBox.classList.add('border-pink-300', 'bg-white');
+                feedbackBadge.className = 'inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-pink-100 text-pink-700';
+                mascotAvatar.className = 'w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-pink-100 border-2 border-pink-300 flex items-center justify-center shrink-0';
+            }
+
+            feedbackBadge.textContent = badgeText;
+            feedbackText.innerHTML = htmlMessage;
+        }
+
+        /**
+         * 4. ระบบลากวางรองรับทั้ง Mouse และ Touch (Pointer Events + Magnetic Snap-to-Target)
+         */
+        let activeDrag = null;
+
+        document.querySelectorAll('.draggable-part').forEach(partEl => {
+            partEl.addEventListener('pointerdown', (e) => {
+                const partId = partEl.dataset.part;
+                if (installedParts.has(partId)) return; // ชิ้นที่ติดตั้งแล้วไม่ต้องลากซ้ำ
+
+                e.preventDefault();
+                audio.playPickup();
+
+                // สร้างตัวโคลนลอยตามนิ้วหรือเมาส์
+                const rect = partEl.getBoundingClientRect();
+                const clone = document.createElement('div');
+                clone.className = 'floating-drag-item bg-white/95 border-pink-400 rounded-2xl p-2.5 flex flex-col items-center justify-center shadow-2xl';
+                clone.style.borderWidth = '3px';
+                clone.style.width = `${Math.max(rect.width, 96)}px`;
+                clone.innerHTML = `
+                    <div class="w-14 h-14 flex items-center justify-center">${partEl.querySelector('.part-svg-wrapper').innerHTML}</div>
+                    <span class="text-xs font-bold text-slate-800 mt-1">${HARDWARE_INFO[partId].name}</span>
+                `;
+
+                clone.style.left = `${e.clientX}px`;
+                clone.style.top = `${e.clientY}px`;
+                document.body.appendChild(clone);
+
+                // ทำให้ชิ้นต้นฉบับจางลงชั่วคราวขณะลาก
+                partEl.style.opacity = '0.35';
+
+                activeDrag = {
+                    partId,
+                    sourceEl: partEl,
+                    cloneEl: clone,
+                    snappedTargetId: null,
+                    hoveredWrongTargetId: null
+                };
+
+                // จับ pointer เพื่อให้ลากได้ต่อเนื่องแม้เลื่อนออกนอกกรอบ
+                partEl.setPointerCapture(e.pointerId);
+            });
+
+            partEl.addEventListener('pointermove', (e) => {
+                if (!activeDrag || activeDrag.sourceEl !== partEl) return;
+                e.preventDefault();
+
+                const pointerX = e.clientX;
+                const pointerY = e.clientY;
+
+                // ค้นหาช่องวางเป้าหมายที่อยู่ใกล้ที่สุด
+                const dropZones = document.querySelectorAll('.drop-zone');
+                let closestValid = null;
+                let closestValidDist = Infinity;
+                let closestWrong = null;
+                let closestWrongDist = Infinity;
+
+                // ระยะดูดแม่เหล็ก (พิกเซล)
+                const MAGNETIC_VALID_RADIUS = 85;
+                const HOVER_WRONG_RADIUS = 65;
+
+                dropZones.forEach(zone => {
+                    zone.classList.remove('magnetic-valid', 'magnetic-hover-wrong');
+                    if (zone.classList.contains('hidden')) return;
+                    const targetId = zone.dataset.target;
+                    if (installedParts.has(targetId)) return;
+
+                    const zRect = zone.getBoundingClientRect();
+                    const zCenterX = zRect.left + zRect.width / 2;
+                    const zCenterY = zRect.top + zRect.height / 2;
+                    const dist = Math.hypot(pointerX - zCenterX, pointerY - zCenterY);
+
+                    if (targetId === activeDrag.partId) {
+                        if (dist < MAGNETIC_VALID_RADIUS && dist < closestValidDist) {
+                            closestValid = { zone, targetId, centerX: zCenterX, centerY: zCenterY };
+                            closestValidDist = dist;
+                        }
+                    } else {
+                        if (dist < HOVER_WRONG_RADIUS && dist < closestWrongDist) {
+                            closestWrong = { zone, targetId };
+                            closestWrongDist = dist;
+                        }
+                    }
+                });
+
+                // ระบบแม่เหล็กดูดเข้าช่องอัตโนมัติ (Snap-to-Target) เมื่อเข้าใกล้ช่องที่ถูกต้อง
+                if (closestValid) {
+                    closestValid.zone.classList.add('magnetic-valid');
+                    // ดึงตำแหน่งเข้าหาจุดกึ่งกลางช่องอย่างนุ่มนวล
+                    const snapX = pointerX + (closestValid.centerX - pointerX) * 0.65;
+                    const snapY = pointerY + (closestValid.centerY - pointerY) * 0.65;
+                    activeDrag.cloneEl.style.left = `${snapX}px`;
+                    activeDrag.cloneEl.style.top = `${snapY}px`;
+                    activeDrag.snappedTargetId = closestValid.targetId;
+                    activeDrag.hoveredWrongTargetId = null;
+                } else {
+                    activeDrag.cloneEl.style.left = `${pointerX}px`;
+                    activeDrag.cloneEl.style.top = `${pointerY}px`;
+                    activeDrag.snappedTargetId = null;
+
+                    if (closestWrong) {
+                        closestWrong.zone.classList.add('magnetic-hover-wrong');
+                        activeDrag.hoveredWrongTargetId = closestWrong.targetId;
+                    } else {
+                        activeDrag.hoveredWrongTargetId = null;
+                    }
+                }
+            });
+
+            const finishDrag = (e) => {
+                if (!activeDrag || activeDrag.sourceEl !== partEl) return;
+
+                const { partId, sourceEl, cloneEl, snappedTargetId, hoveredWrongTargetId } = activeDrag;
+                activeDrag = null;
+
+                // ล้างไฮไลต์ทุกช่อง
+                document.querySelectorAll('.drop-zone').forEach(z => {
+                    z.classList.remove('magnetic-valid', 'magnetic-hover-wrong');
+                });
+
+                // กรณีที่ 1: วางถูกต้อง (แม่เหล็กดูดเข้าช่องแล้ว)
+                if (snappedTargetId === partId) {
+                    cloneEl.remove();
+                    sourceEl.style.opacity = '';
+                    handleCorrectPlacement(partId);
+                    return;
+                }
+
+                // กรณีที่ 2: วางผิดช่อง -> เด้งกลับไปกล่องอะไหล่เดิม (Bounce-Back Animation) พร้อมคำอธิบาย
+                const sourceRect = sourceEl.getBoundingClientRect();
+                const targetX = sourceRect.left + sourceRect.width / 2;
+                const targetY = sourceRect.top + sourceRect.height / 2;
+
+                cloneEl.classList.add('bounce-back-anim');
+                cloneEl.style.left = `${targetX}px`;
+                cloneEl.style.top = `${targetY}px`;
+                cloneEl.style.transform = 'translate(-50%, -50%) scale(0.85)';
+
+                if (hoveredWrongTargetId) {
+                    audio.playWrong();
+                    const hintMsg = getSmartHint(partId, hoveredWrongTargetId);
+                    showFeedback('hint', 'เอ๊ะ! ยังไม่ใช่ช่องนี้นะ', hintMsg);
+                }
+
+                setTimeout(() => {
+                    cloneEl.remove();
+                    if (!installedParts.has(partId)) {
+                        sourceEl.style.opacity = '';
+                    }
+                }, 430);
+            };
+
+            partEl.addEventListener('pointerup', finishDrag);
+            partEl.addEventListener('pointercancel', finishDrag);
+        });
+
+        /**
+         * 5. จัดการเมื่อวางชิ้นส่วนถูกต้อง
+         */
+        function handleCorrectPlacement(partId) {
+            if (installedParts.has(partId)) return;
+            installedParts.add(partId);
+
+            audio.playCorrect();
+
+            // 1. อัปเดตการ์ดในกล่องอะไหล่ให้แสดงสถานะติดตั้งแล้ว
+            const sourceCard = document.querySelector(`.draggable-part[data-part="${partId}"]`);
+            if (sourceCard) {
+                sourceCard.classList.add('installed');
+                sourceCard.querySelector('.installed-badge').classList.remove('hidden');
+            }
+
+            // 2. แสดงชิ้นส่วนที่ล็อกเข้าช่องเป้าหมายอย่างสวยงาม
+            const targetZone = document.getElementById(`target-${partId}`);
+            if (targetZone) {
+                targetZone.classList.add('completed');
+                targetZone.querySelector('.target-placeholder').classList.add('hidden');
+
+                const installedContainer = targetZone.querySelector('.target-installed');
+                installedContainer.classList.remove('hidden');
+                installedContainer.classList.add('animate-pop-in');
+
+                const svgHTML = sourceCard.querySelector('.part-svg-wrapper').innerHTML;
+                const info = HARDWARE_INFO[partId];
+
+                if (partId === 'hdd') {
+                    installedContainer.innerHTML = `
+                        <div class="w-11 h-11 shrink-0">${svgHTML}</div>
+                        <div class="text-left">
+                            <div class="text-xs sm:text-sm font-bold text-emerald-800">✅ ${info.installedLabel}</div>
+                            <div class="text-[11px] text-emerald-600 font-medium">เชื่อมต่อสายข้อมูลเรียบร้อย</div>
+                        </div>
+                    `;
+                } else {
+                    installedContainer.innerHTML = `
+                        <div class="w-11 h-11 sm:w-12 sm:h-12">${svgHTML}</div>
+                        <span class="text-[11px] font-bold text-emerald-800 bg-emerald-200/80 px-2 py-0.5 rounded-full mt-0.5 leading-tight">
+                            ✅ ${info.installedLabel}
+                        </span>
+                    `;
+                }
+            }
+
+            // 3. แสดงข้อความชื่นชมพร้อมสรุปหน้าที่ของฮาร์ดแวร์
+            showFeedback('success', 'ถูกต้อง! เก่งมากช่างจิ๋ว 🌟', HARDWARE_INFO[partId].correctMsg);
+
+            // 4. อัปเดตแถบความคืบหน้า
+            updateProgress();
+
+            // 5. ตรวจสอบว่าประกอบครบตามจำนวนชิ้นส่วนของด่านปัจจุบันหรือยัง
+            const stageTotal = getCurrentStage().parts.length;
+            if (installedParts.size === stageTotal) {
+                triggerBootSequence();
+            }
+        }
+
+        /**
+         * อัปเดตแถบความคืบหน้าตามจำนวนชิ้นส่วนในด่านปัจจุบัน
+         */
+        function updateProgress() {
+            const stage = getCurrentStage();
+            const total = stage.parts.length;
+            const count = installedParts.size;
+
+            progressCounter.textContent = `${count}/${total} ชิ้น`;
+            progressBarFill.style.width = `${(count / total) * 100}%`;
+
+            // สร้างดาวบอกความคืบหน้าตามจำนวนชิ้นของด่าน
+            progressStars.innerHTML = '';
+            for (let i = 1; i <= total; i++) {
+                const span = document.createElement('span');
+                const isDone = i <= count;
+                span.className = isDone ? 'text-pink-600 font-bold' : 'text-slate-400';
+                span.textContent = i === total ? '🏆 ครบ!' : `⭐ ${i}`;
+                progressStars.appendChild(span);
+            }
+        }
+
+        /**
+         * 6. ลำดับการเปิดเครื่องคอมพิวเตอร์เมื่อผ่านด่าน (Boot Sequence)
+         */
+        function triggerBootSequence() {
+            const stage = getCurrentStage();
+            completedStages.add(stage.id);
+
+            // ปลดล็อกด่านถัดไปอัตโนมัติเมื่อเล่นผ่านด่านปัจจุบัน
+            if (currentStageIndex + 1 < STAGES.length) {
+                unlockedStageIds.add(STAGES[currentStageIndex + 1].id);
+            }
+
+            renderStageTabs();
+
+            // ไฟปุ่ม Power บนตัวเคสและหน้าจอสว่างขึ้น
+            casePowerLed.classList.remove('bg-slate-400');
+            casePowerLed.classList.add('bg-emerald-400', 'shadow-[0_0_10px_#34d399]', 'animate-pulse');
+            casePowerText.textContent = 'ไฟเคส: เปิดทำงาน';
+            casePowerText.classList.replace('text-slate-500', 'text-emerald-700');
+
+            monitorLed.classList.remove('bg-slate-600');
+            monitorLed.classList.add('bg-emerald-400', 'shadow-[0_0_8px_#34d399]');
+
+            // เล่นเสียงบูตคอมพิวเตอร์
+            setTimeout(() => audio.playBoot(), 250);
+
+            // เปลี่ยนหน้าจอจากสีดำเป็นแอนิเมชันโหลดระบบปฏิบัติการ
+            const offScreen = document.getElementById('screen-state-off');
+            const bootingScreen = document.getElementById('screen-state-booting');
+            const onScreen = document.getElementById('screen-state-on');
+            const bootBar = document.getElementById('boot-loader-bar');
+
+            document.getElementById('boot-status-msg').textContent = `ตรวจสอบอุปกรณ์ครบทั้ง ${stage.parts.length} ชิ้นเรียบร้อย!`;
+
+            offScreen.classList.add('hidden');
+            monitorScreen.classList.remove('bg-slate-950');
+            monitorScreen.classList.add('screen-booting');
+
+            bootingScreen.classList.remove('hidden');
+            bootingScreen.classList.add('flex');
+            bootBar.classList.add('boot-bar-fill');
+
+            // ปล่อยพลุฉลอง
+            launchConfetti();
+
+            // เมื่อโหลดเสร็จ แสดงหน้าจอ Desktop และเปิดหน้าต่างรางวัลประจำด่าน
+            setTimeout(() => {
+                bootingScreen.classList.add('hidden');
+                bootingScreen.classList.remove('flex');
+                onScreen.classList.remove('hidden');
+                onScreen.classList.add('flex', 'animate-pop-in');
+
+                document.getElementById('desktop-welcome-title').textContent = `🎉 ผ่าน${stage.shortTitle}แล้ว!`;
+
+                showFeedback(
+                    'success',
+                    `ผ่าน${stage.shortTitle} 100%! 🏆`,
+                    `ไชโย! ประกอบอุปกรณ์ครบทั้ง ${stage.parts.length} ชิ้นแล้ว รับรางวัล <strong>"${stage.medalTitle}"</strong> ไปเลย!`
+                );
+
+                // อัปเดตเนื้อหา Modal เหรียญรางวัลประจำด่าน
+                document.getElementById('victory-stage-badge').textContent = `ผ่าน${stage.fullTitle} สำเร็จ!`;
+                document.getElementById('victory-medal-title').textContent = stage.medalTitle;
+                document.getElementById('victory-medal-desc').textContent = stage.medalDesc;
+
+                const btnNextStage = document.getElementById('btn-next-stage');
+                if (currentStageIndex < STAGES.length - 1) {
+                    const nextStage = STAGES[currentStageIndex + 1];
+                    btnNextStage.textContent = `ไป${nextStage.shortTitle} ➡️`;
+                } else {
+                    btnNextStage.textContent = 'เล่นใหม่ตั้งแต่ด่านที่ 1 🔄';
+                }
+
+                const victoryModal = document.getElementById('victory-modal');
+                victoryModal.classList.remove('hidden');
+                victoryModal.classList.add('flex');
+            }, 1750);
+        }
+
+        /**
+         * 7. โหลดด่านที่เลือกและรีเซ็ตพื้นที่ประกอบ
+         */
+        function loadStage(stageIndex) {
+            currentStageIndex = stageIndex;
+            const stage = getCurrentStage();
+            const allowedParts = new Set(stage.parts);
+
+            installedParts.clear();
+            stopConfetti();
+            renderStageTabs();
+
+            // อัปเดตป้ายบอกด่าน
+            stagePillLabel.textContent = stage.fullTitle;
+            document.getElementById('screen-off-hint').textContent = `ประกอบชิ้นส่วนให้ครบ ${stage.parts.length} ชิ้นเพื่อเปิดเครื่อง`;
+
+            // แสดง/ซ่อนการ์ดในกล่องอะไหล่ตามด่านปัจจุบัน
+            document.querySelectorAll('.draggable-part').forEach(el => {
+                const pId = el.dataset.part;
+                el.classList.remove('installed');
+                el.style.opacity = '';
+                el.querySelector('.installed-badge').classList.add('hidden');
+
+                if (allowedParts.has(pId)) {
+                    el.classList.remove('hidden');
+                } else {
+                    el.classList.add('hidden');
+                }
+            });
+
+            // รีเซ็ตช่องวางเป้าหมายทั้งหมด และซ่อนช่องลำโพงถ้าไม่ใช่ด่านที่มีลำโพง
+            document.querySelectorAll('.drop-zone').forEach(zone => {
+                const tId = zone.dataset.target;
+                zone.classList.remove('completed', 'magnetic-valid', 'magnetic-hover-wrong');
+                zone.querySelector('.target-placeholder').classList.remove('hidden');
+                const inst = zone.querySelector('.target-installed');
+                inst.classList.add('hidden');
+                inst.classList.remove('animate-pop-in');
+                inst.innerHTML = '';
+
+                if (tId === 'speaker') {
+                    if (allowedParts.has('speaker')) {
+                        zone.classList.remove('hidden');
+                    } else {
+                        zone.classList.add('hidden');
+                    }
+                }
+            });
+
+            // ปรับการเน้นโซน 1 และโซน 2 ให้เหมาะกับด่าน 1 และด่าน 2
+            const hasInternal = stage.parts.some(p => HARDWARE_INFO[p].zone === 'internal');
+            const hasExternal = stage.parts.some(p => HARDWARE_INFO[p].zone === 'external');
+
+            const zone1Container = document.getElementById('zone1-container');
+            const zone2Container = document.getElementById('zone2-container');
+            const zone1Badge = document.getElementById('zone1-stage-badge');
+            const zone2Badge = document.getElementById('zone2-stage-badge');
+
+            if (!hasInternal) {
+                zone1Container.classList.add('opacity-60');
+                zone1Badge.classList.remove('hidden');
+            } else {
+                zone1Container.classList.remove('opacity-60');
+                zone1Badge.classList.add('hidden');
+            }
+
+            if (!hasExternal) {
+                zone2Container.classList.add('opacity-60');
+                zone2Badge.classList.remove('hidden');
+            } else {
+                zone2Container.classList.remove('opacity-60');
+                zone2Badge.classList.add('hidden');
+            }
+
+            // รีเซ็ตไฟเคสและหน้าจอมอนิเตอร์
+            casePowerLed.className = 'w-3 h-3 rounded-full bg-slate-400 transition-all duration-500';
+            casePowerText.textContent = 'ไฟเคส: ปิด';
+            casePowerText.className = 'text-xs font-bold text-slate-500';
+
+            monitorLed.className = 'w-2.5 h-2.5 rounded-full bg-slate-600 transition-colors duration-500';
+            monitorScreen.className = 'w-full aspect-[16/10] bg-slate-950 rounded-2xl overflow-hidden relative flex flex-col items-center justify-center p-3 text-center border-2 border-rose-900 transition-colors duration-700';
+
+            document.getElementById('screen-state-off').classList.remove('hidden');
+            document.getElementById('screen-state-booting').classList.add('hidden');
+            document.getElementById('screen-state-booting').classList.remove('flex');
+            document.getElementById('screen-state-on').classList.add('hidden');
+            document.getElementById('screen-state-on').classList.remove('flex', 'animate-pop-in');
+            document.getElementById('boot-loader-bar').classList.remove('boot-bar-fill');
+
+            // ปิดหน้าต่างรางวัลและอัปเดตความคืบหน้า
+            const victoryModal = document.getElementById('victory-modal');
+            victoryModal.classList.add('hidden');
+            victoryModal.classList.remove('flex');
+
+            updateProgress();
+            showFeedback('info', `ภารกิจ${stage.shortTitle}`, stage.introMsg);
+        }
+
+        function resetGame() {
+            audio.playPickup();
+            loadStage(currentStageIndex);
+        }
+
+        /**
+         * 8. ระบบพลุกระดาษสีฉลองโทนชมพูพาสเทล (Confetti Animation บน Canvas)
+         */
+        let confettiAnimId = null;
+        function launchConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const colors = ['#F472B6', '#FB7185', '#FBBF24', '#E879F9', '#34D399', '#FDA4AF'];
+            const particles = Array.from({ length: 110 }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height - canvas.height,
+                w: Math.random() * 10 + 6,
+                h: Math.random() * 6 + 4,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                speedY: Math.random() * 3 + 2.2,
+                speedX: (Math.random() - 0.5) * 2.5,
+                angle: Math.random() * 360,
+                spin: (Math.random() - 0.5) * 8
+            }));
+
+            function draw() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                particles.forEach(p => {
+                    p.y += p.speedY;
+                    p.x += p.speedX;
+                    p.angle += p.spin;
+                    if (p.y > canvas.height) {
+                        p.y = -15;
+                        p.x = Math.random() * canvas.width;
+                    }
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.angle * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    ctx.restore();
+                });
+                confettiAnimId = requestAnimationFrame(draw);
+            }
+            stopConfetti();
+            draw();
+        }
+
+        function stopConfetti() {
+            if (confettiAnimId) {
+                cancelAnimationFrame(confettiAnimId);
+                confettiAnimId = null;
+            }
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        /**
+         * 9. เชื่อมต่อปุ่มควบคุมทั้งหมด
+         */
+        document.getElementById('btn-sound').addEventListener('click', () => {
+            const isOn = audio.toggle();
+            const btn = document.getElementById('btn-sound');
+            const icon = document.getElementById('sound-icon');
+            const label = document.getElementById('sound-label');
+
+            if (isOn) {
+                icon.textContent = '🔊';
+                label.textContent = 'เปิดเสียง';
+                btn.className = 'px-3 py-2 sm:px-4 sm:py-2 rounded-xl bg-pink-100 hover:bg-pink-200 text-pink-800 font-semibold text-xs sm:text-sm border-2 border-pink-300 transition active:scale-95 flex items-center gap-1.5 shadow-sm';
+            } else {
+                icon.textContent = '🔇';
+                label.textContent = 'ปิดเสียง';
+                btn.className = 'px-3 py-2 sm:px-4 sm:py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-600 font-semibold text-xs sm:text-sm border-2 border-slate-300 transition active:scale-95 flex items-center gap-1.5 shadow-sm';
+            }
+        });
+
+        document.getElementById('btn-reset-top').addEventListener('click', resetGame);
+        document.getElementById('btn-play-again').addEventListener('click', resetGame);
+
+        document.getElementById('btn-next-stage').addEventListener('click', () => {
+            audio.playPickup();
+            if (currentStageIndex < STAGES.length - 1) {
+                loadStage(currentStageIndex + 1);
+            } else {
+                completedStages.clear();
+                if (!isAdminMode) {
+                    unlockedStageIds.clear();
+                    unlockedStageIds.add(1);
+                }
+                loadStage(0);
+            }
+        });
+
+        document.getElementById('btn-close-victory').addEventListener('click', () => {
+            const modal = document.getElementById('victory-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        });
+
+        document.getElementById('btn-show-medal').addEventListener('click', () => {
+            const modal = document.getElementById('victory-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        });
+
+        // จัดการหน้าต่างคู่มือวิธีเล่น
+        const helpModal = document.getElementById('help-modal');
+        document.getElementById('btn-help').addEventListener('click', () => {
+            audio.playPickup();
+            helpModal.classList.remove('hidden');
+            helpModal.classList.add('flex');
+        });
+        document.getElementById('btn-close-help').addEventListener('click', () => {
+            helpModal.classList.add('hidden');
+            helpModal.classList.remove('flex');
+        });
+        document.getElementById('btn-got-it').addEventListener('click', () => {
+            audio.playPickup();
+            helpModal.classList.add('hidden');
+            helpModal.classList.remove('flex');
+        });
+
+        // =========================================================
+        // ระบบจัดการโหมดนักเรียน & โหมดผู้ดูแลระบบ (Admin Mode + Password)
+        // =========================================================
+        const adminLoginModal = document.getElementById('admin-login-modal');
+        const adminPanelModal = document.getElementById('admin-panel-modal');
+        const adminPasswordInput = document.getElementById('admin-password-input');
+        const adminLoginError = document.getElementById('admin-login-error');
+
+        // ปุ่มสลับโหมดบน Header
+        document.getElementById('btn-mode-switch').addEventListener('click', () => {
+            audio.playPickup();
+            if (isAdminMode) {
+                // หากอยู่ในโหมดผู้ดูแลอยู่แล้ว ให้เปิดแผงควบคุมผู้ดูแล
+                document.getElementById('password-saved-msg').classList.add('hidden');
+                adminPanelModal.classList.remove('hidden');
+                adminPanelModal.classList.add('flex');
+            } else {
+                // หากอยู่ในโหมดนักเรียน ให้เปิดหน้าต่างใส่รหัสผ่าน
+                adminPasswordInput.value = '';
+                adminLoginError.classList.add('hidden');
+                adminLoginModal.classList.remove('hidden');
+                adminLoginModal.classList.add('flex');
+                setTimeout(() => adminPasswordInput.focus(), 100);
+            }
+        });
+
+        // ยกเลิกการล็อกอินผู้ดูแล
+        document.getElementById('btn-cancel-admin-login').addEventListener('click', () => {
+            adminLoginModal.classList.add('hidden');
+            adminLoginModal.classList.remove('flex');
+        });
+
+        // ตรวจสอบรหัสผ่านเมื่อกดเข้าสู่ระบบผู้ดูแล
+        document.getElementById('admin-login-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const entered = adminPasswordInput.value.trim();
+
+            if (entered === adminPassword) {
+                audio.playCorrect();
+                isAdminMode = true;
+                adminLoginModal.classList.add('hidden');
+                adminLoginModal.classList.remove('flex');
+                updateModeUI();
+                showFeedback(
+                    'success',
+                    'เข้าสู่โหมดผู้ดูแลระบบแล้ว 👑',
+                    'คุณครูสามารถเลือกเล่นข้ามไปด่านใดก็ได้ทันที หรือกดปุ่ม <strong>"ปลดล็อกทุกด่าน"</strong> เพื่อเปิดให้นักเรียนเข้าเล่นได้อิสระ!'
+                );
+            } else {
+                audio.playWrong();
+                adminLoginError.classList.remove('hidden');
+                adminPasswordInput.value = '';
+                adminPasswordInput.focus();
+            }
+        });
+
+        // ปิดแผงควบคุมผู้ดูแล
+        document.getElementById('btn-close-admin-panel').addEventListener('click', () => {
+            adminPanelModal.classList.add('hidden');
+            adminPanelModal.classList.remove('flex');
+        });
+
+        document.getElementById('btn-admin-panel').addEventListener('click', () => {
+            audio.playPickup();
+            document.getElementById('password-saved-msg').classList.add('hidden');
+            adminPanelModal.classList.remove('hidden');
+            adminPanelModal.classList.add('flex');
+        });
+
+        // ฟังก์ชันปลดล็อกทุกด่าน (ใช้ได้ทั้งจากแถบด่วนและแผงควบคุม)
+        function unlockAllStagesForClass() {
+            audio.playCorrect();
+            STAGES.forEach(s => unlockedStageIds.add(s.id));
+            renderStageTabs();
+            showFeedback(
+                'success',
+                'ปลดล็อกครบทั้ง 4 ด่านแล้ว 🔓',
+                'เปิดปลดล็อกทุกด่านเรียบร้อย! แม้สลับกลับเป็น <strong>โหมดนักเรียน</strong> นักเรียนก็จะสามารถเลือกเล่นได้ทุกด่านทันที'
+            );
+        }
+
+        document.getElementById('btn-admin-unlock-all').addEventListener('click', unlockAllStagesForClass);
+        document.getElementById('btn-panel-unlock-all').addEventListener('click', () => {
+            unlockAllStagesForClass();
+            adminPanelModal.classList.add('hidden');
+            adminPanelModal.classList.remove('flex');
+        });
+
+        // รีเซ็ตการล็อกด่านกลับไปเริ่มด่าน 1 ใหม่
+        document.getElementById('btn-panel-reset-progress').addEventListener('click', () => {
+            audio.playWrong();
+            completedStages.clear();
+            unlockedStageIds.clear();
+            unlockedStageIds.add(1);
+            adminPanelModal.classList.add('hidden');
+            adminPanelModal.classList.remove('flex');
+            loadStage(0);
+            showFeedback(
+                'info',
+                'รีเซ็ตความคืบหน้าเรียบร้อย 🔄',
+                'ระบบรีเซ็ตการผ่านด่านทั้งหมดแล้ว เมื่อกลับสู่โหมดนักเรียนจะต้องเริ่มเล่นจากด่านที่ 1 ทีละด่าน'
+            );
+        });
+
+        // บันทึกรหัสผ่านผู้ดูแลระบบใหม่
+        document.getElementById('btn-save-new-password').addEventListener('click', () => {
+            const newPass = document.getElementById('new-admin-password').value.trim();
+            if (newPass.length >= 4) {
+                adminPassword = newPass;
+                localStorage.setItem('pc_builder_admin_pass', newPass);
+                audio.playCorrect();
+                document.getElementById('new-admin-password').value = '';
+                document.getElementById('password-saved-msg').classList.remove('hidden');
+            } else {
+                audio.playWrong();
+                alertBoxHint();
+            }
+        });
+
+        function alertBoxHint() {
+            const msg = document.getElementById('password-saved-msg');
+            msg.textContent = '⚠️ กรุณาตั้งรหัสผ่านอย่างน้อย 4 ตัวอักษร';
+            msg.className = 'text-xs font-bold text-rose-600 mt-1.5';
+            msg.classList.remove('hidden');
+        }
+
+        // ออกจากโหมดผู้ดูแล กลับสู่โหมดนักเรียน
+        document.getElementById('btn-switch-to-student').addEventListener('click', () => {
+            audio.playPickup();
+            isAdminMode = false;
+            adminPanelModal.classList.add('hidden');
+            adminPanelModal.classList.remove('flex');
+            updateModeUI();
+
+            // หากด่านปัจจุบันที่เปิดค้างไว้ยังไม่ถูกปลดล็อกในโหมดนักเรียน ให้พากลับไปด่านล่าสุดที่ปลดล็อก
+            if (!isStageAccessible(getCurrentStage().id)) {
+                const maxUnlockedId = Math.max(...Array.from(unlockedStageIds));
+                const targetIdx = STAGES.findIndex(s => s.id === maxUnlockedId);
+                loadStage(targetIdx >= 0 ? targetIdx : 0);
+            }
+
+            showFeedback(
+                'info',
+                'กลับสู่โหมดนักเรียนแล้ว 🎓',
+                'ยินดีต้อนรับสู่โหมดนักเรียน! ลุยประกอบคอมพิวเตอร์ผ่านทีละด่านเพื่อปลดล็อกด่านต่อไปกันเลย!'
+            );
+        });
+
+        // ปรับขนาด Canvas พลุอัตโนมัติเมื่อหน้าจอเปลี่ยนขนาด
+        window.addEventListener('resize', () => {
+            const canvas = document.getElementById('confetti-canvas');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        // เริ่มต้นเกมที่ด่านที่ 1 ในโหมดนักเรียน
+        updateModeUI();
+        loadStage(0);
+    </script>
+</body>
+</html>
